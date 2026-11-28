@@ -1,0 +1,484 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Users / reps ─────────────────────────
+
+enum Role {
+  ADMIN
+  SALES
+}
+
+enum Presence {
+  AVAILABLE
+  IN_CALL
+  BREAK
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  role         Role     @default(SALES)
+  active       Boolean  @default(true)
+  // Receives new leads in the round-robin
+  receivesLeads Boolean @default(true)
+  // Destinations / audiences this rep specializes in (for future call routing)
+  specialties  String[] @default([])
+  presence     Presence @default(AVAILABLE)
+  lastSeenAt   DateTime?
+  lastLeadAssignedAt DateTime?
+  createdAt    DateTime @default(now())
+
+  customers      Customer[]    @relation("CustomerOwner")
+  inquiries      Inquiry[]     @relation("InquiryOwner")
+  tasksAssigned  Task[]        @relation("TaskAssignee")
+  tasksCreated   Task[]        @relation("TaskCreator")
+  interactions   Interaction[]
+  shifts         Shift[]
+  ordersCreated  Order[]
+  outbound       OutboundMessage[]
+}
+
+model Shift {
+  id       String    @id @default(cuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clockIn  DateTime  @default(now())
+  clockOut DateTime?
+
+  @@index([userId, clockIn])
+}
+
+// ───────────────────────── Customer ─────────────────────────
+
+model Customer {
+  id             String   @id @default(cuid())
+  number         Int      @unique @default(autoincrement())
+  firstName      String
+  lastName       String   @default("")
+  mobile1        String?
+  mobile2        String?
+  landline       String?
+  email1         String?
+  email2         String?
+  // Normalized phones / emails for duplicate detection and matching
+  phoneKeys      String[] @default([])
+  emailKeys      String[] @default([])
+  birthDate      DateTime?
+  birthYear      Int?
+  address        String?
+  city           String?
+  zip            String?
+
+  // Profiling (אפיון ומיון)
+  sorted               Boolean  @default(false)
+  recentTrails         String?
+  aerobicSport         String?
+  hometown             String?
+  ageGroup             String   @default("UNSET")
+  ageGroupManual       Boolean  @default(false)
+  organizedTripBefore  String?
+  tripTypes            String[] @default([])
+  accommodation        String[] @default([])
+  effortLevels         String[] @default([])
+  animalRiding         String[] @default([])
+  seaActivities        String[] @default([])
+  observant            Boolean?
+  occupation           String?
+
+  // Mailing consent (מורשה דיוור)
+  consentEmail    Boolean @default(false)
+  consentSms      Boolean @default(false)
+  consentWhatsapp Boolean @default(false)
+  blocked         Boolean @default(false)
+
+  source     String   @default("MANUAL")
+  ownerId    String?
+  owner      User?    @relation("CustomerOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  questionnaireAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  inquiries    Inquiry[]
+  interactions Interaction[]
+  tasks        Task[]
+  orders       Order[]
+  listMembers  ListMember[]
+  outbound     OutboundMessage[]
+  enrollments  SequenceEnrollment[]
+  linksFrom    CustomerLink[] @relation("LinkFrom")
+  linksTo      CustomerLink[] @relation("LinkTo")
+
+  @@index([ownerId])
+  @@index([createdAt])
+  @@index([phoneKeys], type: Gin)
+  @@index([emailKeys], type: Gin)
+}
+
+model CustomerLink {
+  id         String   @id @default(cuid())
+  fromId     String
+  toId       String
+  relation   String   @default("")
+  from       Customer @relation("LinkFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to         Customer @relation("LinkTo", fields: [toId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([fromId, toId])
+}
+
+// ───────────────────────── Inquiry (פניה) ─────────────────────────
+
+model Inquiry {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  status      String   @default("NEW")
+  ownerId     String?
+  owner       User?    @relation("InquiryOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  source      String   @default("MANUAL")
+  sourceDetail String?
+  message     String?
+
+  // Custom fields (שדות מותאמים אישית - פניה)
+  howHeard            String[] @default([])
+  priceOk             String?
+  targetTime          String?
+  moreInterested      String?
+  kidsCount           String?
+  kidsAges            String?
+  familyAudience      String[] @default([])
+  beenToDestination   String?
+  destinations        String[] @default([])
+  suitableMonths      String?
+  holidays            String?
+  specificDates       String?
+
+  trips       Trip[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  statusAt    DateTime  @default(now())
+  closedAt    DateTime?
+
+  interactions Interaction[]
+  tasks        Task[]
+  orders       Order[]
+
+  @@index([status])
+  @@index([ownerId])
+  @@index([createdAt])
+}
+
+// ───────────────────────── Timeline ─────────────────────────
+
+model Interaction {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  inquiryId   String?
+  inquiry     Inquiry? @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+  // NOTE, CALL, WHATSAPP, SMS, EMAIL, STATUS, FORM, LIST, ORDER, TASK, DOCUMENT, SYSTEM
+  type        String
+  // IN / OUT / null
+  direction   String?
+  callOutcome String?
+  subject     String?
+  body        String   @default("")
+  meta        Json?
+  important   Boolean  @default(false)
+  automatic   Boolean  @default(false)
+  authorId    String?
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([customerId, createdAt])
+  @@index([type, createdAt])
+}
+
+model Task {
+  id          String    @id @default(cuid())
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  inquiryId   String?
+  inquiry     Inquiry?  @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+  assigneeId  String?
+  assignee    User?     @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?     @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  dueAt       DateTime
+  note        String    @default("")
+  automatic   Boolean   @default(false)
+  // OPEN / DONE / CANCELED
+  status      String    @default("OPEN")
+  doneAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([assigneeId, status, dueAt])
+  @@index([customerId])
+}
+
+// Note & reminder template library with nested folders
+model NoteFolder {
+  id        String       @id @default(cuid())
+  name      String
+  parentId  String?
+  parent    NoteFolder?  @relation("NoteFolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  NoteFolder[] @relation("NoteFolderTree")
+  templates NoteTemplate[]
+  sort      Int          @default(0)
+}
+
+model NoteTemplate {
+  id       String     @id @default(cuid())
+  folderId String
+  folder   NoteFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  title    String
+  body     String
+  sort     Int        @default(0)
+}
+
+// ───────────────────────── Messaging ─────────────────────────
+
+model MessageFolder {
+  id        String          @id @default(cuid())
+  name      String
+  parentId  String?
+  parent    MessageFolder?  @relation("MessageFolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  MessageFolder[] @relation("MessageFolderTree")
+  templates MessageTemplate[]
+  sort      Int             @default(0)
+}
+
+model MessageTemplate {
+  id        String        @id @default(cuid())
+  folderId  String
+  folder    MessageFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  title     String
+  // SHORT, LONG, VIDEO, IMAGE, NEWSLETTER, EMAIL, LINK
+  kind      String        @default("SHORT")
+  channels  String[]      @default(["WHATSAPP"])
+  subject   String?
+  body      String
+  mediaUrl  String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  outbound  OutboundMessage[]
+  steps     SequenceStep[]
+}
+
+model OutboundMessage {
+  id           String    @id @default(cuid())
+  customerId   String
+  customer     Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  channel      String
+  subject      String?
+  body         String
+  mediaUrl     String?
+  templateId   String?
+  template     MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  scheduledAt  DateTime  @default(now())
+  // SCHEDULED, SENDING, SENT, FAILED, CANCELED
+  status       String    @default("SCHEDULED")
+  error        String?
+  sentAt       DateTime?
+  // Free-form tag so automations can cancel their own messages (e.g. "questionnaire-reminder")
+  purpose      String?
+  // bulk sends (sequences) must respect consent; 1:1 rep messages do not
+  bulk         Boolean   @default(false)
+  createdById  String?
+  createdBy    User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  enrollmentId String?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, scheduledAt])
+  @@index([customerId])
+}
+
+// ───────────────────────── Lists & sequences ─────────────────────────
+
+model List {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  // Unique key for system-managed lists, e.g. "trip-interest:<tripId>"
+  autoKey     String?  @unique
+  createdAt   DateTime @default(now())
+  members     ListMember[]
+  sequences   Sequence[]
+}
+
+model ListMember {
+  id         String   @id @default(cuid())
+  listId     String
+  list       List     @relation(fields: [listId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  addedAt    DateTime @default(now())
+
+  @@unique([listId, customerId])
+}
+
+model Sequence {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  // Enroll automatically when a customer joins this list
+  triggerListId String?
+  triggerList   List?  @relation(fields: [triggerListId], references: [id], onDelete: SetNull)
+  // Stop the sequence when the customer leaves the trigger list
+  stopOnListExit Boolean @default(true)
+  createdAt   DateTime @default(now())
+  steps       SequenceStep[]
+  enrollments SequenceEnrollment[]
+}
+
+model SequenceStep {
+  id          String   @id @default(cuid())
+  sequenceId  String
+  sequence    Sequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  position    Int
+  // Delay after the previous step (or after enrollment for the first step)
+  delayMinutes Int     @default(0)
+  // Optional fixed send hour (0-23, Israel time); null = send right when the delay elapses
+  sendHour    Int?
+  channel     String
+  templateId  String?
+  template    MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  subject     String?
+  body        String   @default("")
+
+  @@index([sequenceId, position])
+}
+
+model SequenceEnrollment {
+  id          String    @id @default(cuid())
+  sequenceId  String
+  sequence    Sequence  @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  nextPosition Int      @default(0)
+  nextRunAt   DateTime?
+  // ACTIVE, COMPLETED, STOPPED
+  status      String    @default("ACTIVE")
+  createdAt   DateTime  @default(now())
+
+  @@unique([sequenceId, customerId])
+  @@index([status, nextRunAt])
+}
+
+// ───────────────────────── Trips / products / orders ─────────────────────────
+
+model Trip {
+  id          String   @id @default(cuid())
+  internalName String
+  publicName  String?
+  destination String
+  tripType    String
+  effortLevel String
+  description String?
+  url         String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  departures  Departure[]
+  inquiries   Inquiry[]
+}
+
+model Departure {
+  id          String    @id @default(cuid())
+  tripId      String
+  trip        Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  startDate   DateTime
+  endDate     DateTime?
+  capacity    Int       @default(20)
+  price       Int       @default(0)
+  // OPEN, SOLD_OUT, CANCELED, COMPLETED
+  status      String    @default("OPEN")
+  externalId  String?   @unique
+  createdAt   DateTime  @default(now())
+  orders      Order[]
+
+  @@index([startDate])
+}
+
+model Order {
+  id           String    @id @default(cuid())
+  number       Int       @unique @default(autoincrement())
+  customerId   String
+  customer     Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  inquiryId    String?
+  inquiry      Inquiry?  @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+  departureId  String
+  departure    Departure @relation(fields: [departureId], references: [id], onDelete: Restrict)
+  participants Int       @default(1)
+  participantNames String?
+  totalAmount  Int       @default(0)
+  paidAmount   Int       @default(0)
+  // PENDING, CONFIRMED, CANCELED, COMPLETED
+  status       String    @default("CONFIRMED")
+  // PHONE (rep) / WEBSITE (self-service)
+  channel      String    @default("PHONE")
+  specialRequests String?
+  formData     Json?
+  externalId   String?   @unique
+  createdById  String?
+  createdBy    User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  documents    Document[]
+
+  @@index([departureId])
+  @@index([customerId])
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // PASSPORT, EXPECTATIONS_FORM, TRAVEL_INSURANCE, INVOICE, FLIGHT_TICKET, OTHER
+  kind        String
+  fileName    String
+  mimeType    String
+  size        Int
+  data        Bytes
+  uploadedById String?
+  createdAt   DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// ───────────────────────── Marketing / settings ─────────────────────────
+
+model CampaignSpend {
+  id      String   @id @default(cuid())
+  source  String
+  // First day of the month
+  month   DateTime
+  amount  Int
+
+  @@unique([source, month])
+}
+
+model Setting {
+  key   String @id
+  value Json
+}
+
+model WebhookLog {
+  id        String   @id @default(cuid())
+  endpoint  String
+  payload   Json
+  ok        Boolean
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
