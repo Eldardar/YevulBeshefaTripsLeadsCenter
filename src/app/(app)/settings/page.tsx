@@ -4,6 +4,7 @@ import { CHANNELS, DESTINATIONS, ROLES, labelOf } from "@/lib/constants";
 import { getSettings } from "@/lib/settings";
 import { PLACEHOLDERS } from "@/lib/templates";
 import { formatDateTime } from "@/lib/time";
+import { formatPhone } from "@/lib/phone";
 import { Badge, Card, CheckGroup, Field, PageHeader, Select, TabLinks } from "@/components/ui";
 import { ActionForm, CopyButton, ModalForm, SubmitButton } from "@/components/client";
 import { saveGeneralSettings, saveUser } from "../../actions/admin";
@@ -81,6 +82,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <Field label="תחילת יום עבודה"><input type="time" name="workStart" defaultValue={s.workHours.start} className="input" /></Field>
               <Field label="סוף יום עבודה"><input type="time" name="workEnd" defaultValue={s.workHours.end} className="input" /></Field>
               <Field label="סוף יום שישי (ריק = לא עובדים)"><input type="time" name="fridayEnd" defaultValue={s.workHours.fridayEnd ?? ""} className="input" /></Field>
+            </div>
+            <div className="mt-3 grid gap-3 md:grid-cols-4">
+              <Field label="מספר הווצאפ של החברה"><input name="whatsappNumber" defaultValue={formatPhone(s.whatsappNumber)} placeholder="053-1234567" className="input" dir="ltr" inputMode="tel" /></Field>
             </div>
             <div className="mt-3"><Field label="ימי עבודה"><CheckGroup name="workDays" options={DAYS.map((d, i) => ({ key: String(i), label: d }))} values={s.workHours.days.map(String)} columns={3} /></Field></div>
             <div className="mt-3"><Field label="חגים / תאריכים ללא שליחות ותזכורות (YYYY-MM-DD, מופרדים בפסיק)"><textarea name="blockedDates" defaultValue={s.blockedDates.join(", ")} className="input" dir="ltr" /></Field></div>

@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { bool, fail, int, ok, str, strs, type ActionState } from "@/lib/action";
 import { getSettings, saveSettings, type Settings } from "@/lib/settings";
-import { customerKeys } from "@/lib/phone";
+import { customerKeys, phoneKey } from "@/lib/phone";
 import { logInteraction } from "@/lib/services/timeline";
 import { scheduleMessage, renderForCustomer } from "@/lib/services/outbound";
 import { labelOf, DOCUMENT_KINDS, REQUIRED_DOCUMENTS } from "@/lib/constants";
@@ -42,8 +42,12 @@ export async function saveUser(_: ActionState, fd: FormData): Promise<ActionStat
 export async function saveGeneralSettings(_: ActionState, fd: FormData): Promise<ActionState> {
   await requireAdmin();
   const current = await getSettings();
+  const waRaw = str(fd, "whatsappNumber");
+  const whatsappNumber = waRaw ? phoneKey(waRaw) : "";
+  if (whatsappNumber === null) return fail("מספר הווצאפ אינו תקין");
   const patch: Partial<Settings> = {
     companyName: str(fd, "companyName") ?? current.companyName,
+    whatsappNumber,
     workHours: {
       days: strs(fd, "workDays").map(Number),
       start: str(fd, "workStart") ?? "09:00",

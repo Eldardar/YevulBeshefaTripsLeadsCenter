@@ -10,6 +10,8 @@ export type WorkHours = {
 
 export type Settings = {
   companyName: string;
+  // The business WhatsApp number, stored as a phone key ("972…"), "" = not set
+  whatsappNumber: string;
   workHours: WorkHours;
   // Dates (YYYY-MM-DD) with no automated sends or follow-ups (חגים)
   blockedDates: string[];
@@ -28,6 +30,7 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   companyName: "טיולים בשפע",
+  whatsappNumber: "",
   workHours: { days: [0, 1, 2, 3, 4, 5], start: "09:00", end: "18:00", fridayEnd: "13:00" },
   blockedDates: [],
   followupDelayMinutes: 120,

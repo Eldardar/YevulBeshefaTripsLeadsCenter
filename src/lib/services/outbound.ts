@@ -3,7 +3,7 @@ import { db } from "../db";
 import { getProvider } from "../messaging/provider";
 import { renderTemplate } from "../templates";
 import { getSettings } from "../settings";
-import { formatPhone } from "../phone";
+import { formatPhone, whatsappLink } from "../phone";
 import { logInteraction } from "./timeline";
 
 export async function templateVars(
@@ -19,6 +19,8 @@ export async function templateVars(
     שם_נציג: owner?.name ?? "",
     טלפון_נציג: formatPhone(owner?.phone),
     חברה: s.companyName,
+    ווצאפ_חברה: formatPhone(s.whatsappNumber),
+    קישור_ווצאפ: whatsappLink(s.whatsappNumber) ?? "",
     קישור_שאלון: s.questionnaireUrl,
     קישור_קלנדלי: s.calendlyUrl,
     ...extra,
