@@ -7,7 +7,7 @@ import {
   LEAD_SOURCES, ORDER_CHANNELS, ORDER_STATUSES, REQUIRED_DOCUMENTS, SEA_ACTIVITIES, STAGES, STATUSES, TRIP_TYPES, labelOf,
 } from "@/lib/constants";
 import { formatDate, formatDateTime, toDateInput, addDays } from "@/lib/time";
-import { formatPhone, telLink, whatsappLink } from "@/lib/phone";
+import { formatPhone, telLink } from "@/lib/phone";
 import { ageFromBirthYear } from "@/lib/age";
 import { Badge, Card, CheckGroup, Empty, Field, Select, TabLinks } from "@/components/ui";
 import { ActionButton, ActionForm, AutoSubmitSelect, Modal, ModalForm, SubmitButton } from "@/components/client";
@@ -15,10 +15,12 @@ import { StatusBadge, FreshnessBadge } from "@/components/status";
 import { Timeline, ChatPane } from "@/components/customer/timeline";
 import { MessageComposer, NoteForm, type NoteOption, type TemplateOption } from "@/components/customer/forms";
 import { TaskRow } from "@/components/tasks";
+import { ChatScroll, WaCollapse, WaPanelProvider, WaTemplateSender, WaToggle } from "@/components/customer/whatsapp";
+import { listTemplates, SERVICE_WINDOW_MS, whatsappCloudEnabled } from "@/lib/messaging/whatsapp-cloud";
 import { Icon } from "@/components/icons";
 import {
   addCustomerToList, addNote, cancelOutbound, changeStatus, createTaskAction, deleteCustomer, linkCustomer, logCallAction, logInbound,
-  openInquiry, reassign, removeCustomerFromList, sendMessageAction, unlinkCustomer, updateConsent, updateContact, updateInquiryFields, updateProfile,
+  openInquiry, reassign, removeCustomerFromList, sendMessageAction, sendWhatsappTemplateAction, unlinkCustomer, updateConsent, updateContact, updateInquiryFields, updateProfile,
 } from "../../../actions/customers";
 import { createOrderAction, deleteDocument, updateOrderAction, uploadDocument } from "../../../actions/orders";
 
@@ -32,7 +34,7 @@ function folderPaths(folders: { id: string; name: string; parentId: string | nul
   return path;
 }
 
-export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; view?: string; merged?: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; view?: string; merged?: string; wa?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
   const sp = await searchParams;
@@ -87,9 +89,56 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   ];
   const countType = (t: string) => customer.interactions.filter((i) => i.type === t).length;
   const statusOptions = STATUSES.map((s) => ({ key: s.key, label: s.label, group: STAGES.find((x) => x.key === s.stage)!.label }));
+  // WhatsApp: Meta only allows free-form messages within 24h of the customer's last message
+  const waCloud = whatsappCloudEnabled();
+  const lastWaIn = customer.interactions.find((i) => i.type === "WHATSAPP" && i.direction === "IN");
+  const lastWaOut = customer.interactions.find((i) => i.type === "WHATSAPP" && i.direction === "OUT");
+  const waWindowEndsAt = lastWaIn ? new Date(lastWaIn.createdAt.getTime() + SERVICE_WINDOW_MS) : null;
+  const waWindowOpen = !waCloud || (!!waWindowEndsAt && waWindowEndsAt > new Date());
+  const waUnread = customer.interactions.filter((i) => i.type === "WHATSAPP" && i.direction === "IN" && (!lastWaOut || i.createdAt > lastWaOut.createdAt)).length;
+  const waTemplates = waCloud && !waWindowOpen ? await listTemplates() : null;
+  const whatsappConversation = (
+    <>
+      <ChatScroll className="max-h-[55vh] overflow-y-auto rounded-xl bg-[#efeae2]/50 p-3">
+        <ChatPane items={customer.interactions} channel="WHATSAPP" />
+      </ChatScroll>
+      <div className="mt-3 border-t border-zinc-100 pt-3">
+        {!waCloud && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200">ווצאפ לא מחובר (מצב סנדבוקס) – הודעות נרשמות במערכת אך לא נשלחות. יש להגדיר את משתני WHATSAPP_* בשרת.</p>}
+        {waWindowOpen ? (
+          <>
+            {waCloud && waWindowEndsAt && <p className="mb-2 text-[11px] text-zinc-500">חלון השיחה פתוח עד {formatDateTime(waWindowEndsAt)}</p>}
+            <MessageComposer action={sendMessageAction} customerId={customer.id} templates={templates} defaultChannel="WHATSAPP" fixedChannel compact />
+            {!waCloud && (
+              <details className="mt-3 text-sm">
+                <summary className="cursor-pointer text-xs text-zinc-500">רישום ידני של הודעה נכנסת מהלקוח</summary>
+                <ActionForm action={logInbound} className="mt-2 flex gap-2" resetOnSuccess>
+                  <input type="hidden" name="customerId" value={customer.id} />
+                  <input type="hidden" name="channel" value="WHATSAPP" />
+                  <input name="body" className="input" placeholder="תוכן ההודעה שהתקבלה…" />
+                  <SubmitButton className="btn-secondary">רישום</SubmitButton>
+                </ActionForm>
+              </details>
+            )}
+          </>
+        ) : (
+          <div className="space-y-2">
+            <p className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200">
+              {lastWaIn ? "עברו יותר מ-24 שעות מההודעה האחרונה של הלקוח" : "הלקוח עוד לא כתב לנו בווצאפ"} – לפי כללי WhatsApp אפשר לשלוח רק תבנית מאושרת. כשהלקוח יענה, תיפתח שליחה חופשית ל-24 שעות.
+            </p>
+            {waTemplates && !waTemplates.ok && <p className="text-xs text-red-600">{waTemplates.error}</p>}
+            {waTemplates?.ok && waTemplates.templates.length === 0 && <p className="text-xs text-zinc-500">אין תבניות מאושרות בחשבון WhatsApp Business.</p>}
+            {waTemplates?.ok && waTemplates.templates.length > 0 && (
+              <WaTemplateSender action={sendWhatsappTemplateAction} customerId={customer.id} templates={waTemplates.templates} firstName={customer.firstName} />
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
   const timelineItems = sp.view === "important" ? customer.interactions.filter((i) => i.important) : sp.view && sp.view !== "all" ? customer.interactions.filter((i) => i.type === sp.view) : customer.interactions;
 
   return (
+    <WaPanelProvider initialOpen={sp.wa === "1" && !!customer.mobile1}>
     <div className="space-y-4">
       {sp.merged && <div className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800 ring-1 ring-amber-200">נמצא לקוח קיים עם אותו טלפון/מייל – הפרטים עודכנו בכרטיס הקיים.</div>}
 
@@ -146,7 +195,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           )}
           <div className="ms-auto flex flex-wrap gap-2">
             {customer.mobile1 && (
-              <a href={whatsappLink(customer.mobile1)!} target="_blank" rel="noreferrer" className="btn-secondary">ווצאפ ↗</a>
+              <WaToggle unread={waUnread} />
             )}
             <ModalForm trigger={<><Icon name="phone" /> תיעוד שיחה</>} triggerClass="btn-primary" title="תיעוד שיחה טלפונית" action={logCallAction} submitText="שמירת שיחה">
               <input type="hidden" name="inquiryId" value={current?.id ?? ""} />
@@ -185,6 +234,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           </div>
         </div>
       </div>
+
+      {customer.mobile1 && <WaCollapse>{whatsappConversation}</WaCollapse>}
 
       <TabLinks
         active={tab}
@@ -417,8 +468,9 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       )}
 
       {/* ── Channel panes ── */}
-      {(tab === "WHATSAPP" || tab === "SMS" || tab === "EMAIL") && (
-        <Card title={tab === "WHATSAPP" ? "חלונית ווצאפ" : tab === "SMS" ? "חלונית SMS" : "תיבת מייל מסונכרנת"}>
+      {tab === "WHATSAPP" && <Card title="חלונית ווצאפ">{whatsappConversation}</Card>}
+      {(tab === "SMS" || tab === "EMAIL") && (
+        <Card title={tab === "SMS" ? "חלונית SMS" : "תיבת מייל מסונכרנת"}>
           <div className="max-h-[55vh] overflow-y-auto rounded-xl bg-[#efeae2]/50 p-3">
             <ChatPane items={customer.interactions} channel={tab} />
           </div>
@@ -552,5 +604,6 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       )}
 
     </div>
+    </WaPanelProvider>
   );
 }

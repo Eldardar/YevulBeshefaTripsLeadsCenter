@@ -23,7 +23,17 @@
 לידים חדשים מחולקים בסבב (round-robin) בין נציגי המכירות הפעילים שמסומנים "מקבל לידים". ליד קיים שחוזר נשאר אצל הנציג שלו. מנהל יכול להעביר לקוח לנציג אחר מכרטיס הלקוח.
 
 ### שליחת הודעות – מצב סנדבוקס
-כל השליחות עוברות דרך `src/lib/messaging/provider.ts`. במצב `MESSAGING_PROVIDER=sandbox` (ברירת המחדל) ההודעות **לא נשלחות בפועל** – הן נרשמות בציר ההתקשרות ובחלונית הצ'אט עם הסימון "סנדבוקס". כדי לשלוח באמת יש להוסיף מתאם לספק (ווצאפ / SMS / מייל) באותו קובץ.
+כל השליחות עוברות דרך `src/lib/messaging/provider.ts`. במצב `MESSAGING_PROVIDER=sandbox` (ברירת המחדל) ההודעות **לא נשלחות בפועל** – הן נרשמות בציר ההתקשרות ובחלונית הצ'אט עם הסימון "סנדבוקס". כדי לשלוח באמת יש להוסיף מתאם לספק (SMS / מייל) באותו קובץ. ווצאפ מחובר ל-WhatsApp Cloud API הרשמי (ראו למטה).
+
+### ווצאפ – WhatsApp Business Platform (Cloud API)
+כפתור **ווצאפ** בכרטיס הלקוח פותח חלונית שיחה מתקפלת בתוך הכרטיס: כל ההודעות הנכנסות והיוצאות, סימוני נשלח / נמסר / נקרא, תמונות וקבצים מהלקוח, ושליחה ישירות מה-CRM. החלונית מתרעננת אוטומטית כל כמה שניות כשהיא פתוחה.
+
+- **חלון 24 שעות:** WhatsApp מאפשר הודעה חופשית רק תוך 24 שעות מההודעה האחרונה של הלקוח. מחוץ לחלון החלונית מציגה רק **תבניות מאושרות** (מנוהלות ב-WhatsApp Manager), עם שדות למשתנים `{{1}}`, `{{2}}`…. גם הודעות אוטומטיות (ברוכים הבאים, תזכורות, סדרות) נכשלות מחוץ לחלון ונרשמות כשגיאה בציר.
+- **מספר שכבר פעיל באפליקציית WhatsApp Business:** יש לחבר אותו ב-Cloud API במצב **coexistence** (אונבורדינג דרך Embedded Signup של שותף / Meta). כך האפליקציה בטלפון ממשיכה לעבוד, הודעות שנשלחות מהאפליקציה מופיעות גם ב-CRM (`smb_message_echoes`), והיסטוריית השיחות מסונכרנת ללקוחות קיימים (`history`).
+- **הגדרה:**
+  1. ב-[Meta for Developers](https://developers.facebook.com) – אפליקציה מסוג Business עם מוצר WhatsApp, מחוברת לחשבון ה-WhatsApp Business.
+  2. משתני סביבה: `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` (טוקן קבוע של System User עם `whatsapp_business_messaging` + `whatsapp_business_management`), `WHATSAPP_BUSINESS_ACCOUNT_ID` (לטעינת תבניות), `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (מחרוזת אקראית).
+  3. WhatsApp → Configuration → Webhook: כתובת `https://<הדומיין>/api/webhooks/whatsapp`, Verify token = `WHATSAPP_VERIFY_TOKEN`, ולהירשם לשדות `messages`, ובמצב coexistence גם `smb_message_echoes` ו-`history`.
 
 ## פיתוח מקומי
 
@@ -75,6 +85,7 @@ npm run dev
 | `/api/webhooks/woocommerce` | Webhook של ווקומרס (נושאים Order created + Order updated, גרסת API v3). מאומת בחתימה `x-wc-webhook-signature` מול `WOOCOMMERCE_WEBHOOK_SECRET` (לא צריך `x-api-key`). כל מוצר = טיול (לפי שם), התאריך מ-`departure_date` בפריט. `pending` → ליד בלבד, `processing`/`completed`/`part-paid*` → הזמנה מאושרת ושולמה, `on-hold`/`j5` → הזמנה ממתינה, `cancelled`/`refunded`/`failed` → ביטול ההזמנה |
 | `/api/webhooks/product` | `externalId`, `tripName`, `destination`, `tripType`, `effortLevel`, `startDate`, `endDate`, `capacity`, `price` |
 | `/api/webhooks/call` | `event` (`missed`/`completed`), `phone`, `direction`, `agentEmail`, `durationSec`, `recordingUrl`, `note` |
+| `/api/webhooks/whatsapp` | Webhook של Meta (WhatsApp Cloud API). לא משתמש ב-`x-api-key` – מאומת בחתימת `X-Hub-Signature-256` עם `WHATSAPP_APP_SECRET` |
 | `/api/webhooks/message` | `channel` (`WHATSAPP`/`SMS`/`EMAIL`/`VOICEMAIL`), `from`, `name`, `subject`, `body`. הודעת "הסר" מבטלת הרשאת דיוור בערוץ |
 
 ### טופס השארת פרטים להטמעה באתר
@@ -97,7 +108,7 @@ curl -X POST https://crm.example.com/api/webhooks/lead \
 
 ## מה עדיין לא מחובר (שלב הבא)
 
-- ספקי שליחה אמיתיים: ווצאפ (רשמי / לא רשמי), SMS, תיבת מייל עסקית עם סנכרון דו-כיווני
+- ספקי שליחה אמיתיים: SMS, תיבת מייל עסקית עם סנכרון דו-כיווני
 - מרכזיה / טלפוניה: חיוג מהכרטיס כרגע דרך `tel:`, תיעוד אוטומטי והקלטות דרך `/api/webhooks/call`; ניתוב שיחות לפי התמחות טרם מומש (שדה ההתמחות כבר קיים במשתמש)
 - תמלול וסיכום שיחות ב-AI
 - מסוף סליקה, רווחית, קהלי Meta, אנשי קשר גוגל, אירוע ביומן גוגל ללקוח

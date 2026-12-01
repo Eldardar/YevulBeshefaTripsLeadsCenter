@@ -13,6 +13,7 @@ export type LogInput = {
   important?: boolean;
   automatic?: boolean;
   authorId?: string | null;
+  externalId?: string | null;
   createdAt?: Date;
 };
 
@@ -30,6 +31,7 @@ export function logInteraction(input: LogInput) {
       important: input.important ?? false,
       automatic: input.automatic ?? false,
       authorId: input.authorId ?? null,
+      externalId: input.externalId ?? null,
       createdAt: input.createdAt,
     },
   });

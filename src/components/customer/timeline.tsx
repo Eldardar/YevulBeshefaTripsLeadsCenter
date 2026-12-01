@@ -63,20 +63,52 @@ export function Timeline({ items }: { items: (Interaction & { author: User | nul
   );
 }
 
+const TICKS: Record<string, { mark: string; cls: string; title: string }> = {
+  sent: { mark: "✓", cls: "text-zinc-400", title: "נשלח" },
+  delivered: { mark: "✓✓", cls: "text-zinc-400", title: "נמסר" },
+  read: { mark: "✓✓", cls: "text-sky-500", title: "נקרא" },
+  failed: { mark: "⚠", cls: "text-red-600", title: "לא נמסר" },
+};
+
+type WaMedia = { id: string; mime: string | null; kind: string; filename: string | null };
+
+function MediaPreview({ media }: { media: WaMedia }) {
+  const src = `/api/whatsapp/media/${media.id}`;
+  if (media.kind === "image" || media.kind === "sticker")
+    return <a href={src} target="_blank" rel="noreferrer"><img src={src} alt="" loading="lazy" className="mb-1 max-h-60 rounded-lg" /></a>;
+  if (media.kind === "video") return <video src={src} controls preload="none" className="mb-1 max-h-60 rounded-lg" />;
+  if (media.kind === "audio" || media.kind === "voice") return <audio src={src} controls preload="none" className="mb-1 w-56" />;
+  return <a href={src} target="_blank" rel="noreferrer" className="mb-1 inline-block link">📎 {media.filename ?? "פתיחת קובץ"}</a>;
+}
+
 export function ChatPane({ items, channel }: { items: Interaction[]; channel: string }) {
   const bubbles = items.filter((i) => i.type === channel).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   if (bubbles.length === 0) return <div className="p-6 text-center text-sm text-zinc-500">אין עדיין הודעות בערוץ זה</div>;
   return (
     <div className="space-y-2">
-      {bubbles.map((m) => (
-        <div key={m.id} className={cx("flex", m.direction === "IN" ? "justify-start" : "justify-end")}>
-          <div className={cx("max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-xs", m.direction === "IN" ? "rounded-tr-sm bg-white ring-1 ring-zinc-200" : channel === "WHATSAPP" ? "rounded-tl-sm bg-emerald-100" : "rounded-tl-sm bg-brand-100")}>
-            {m.subject && <div className="mb-1 font-semibold">{m.subject}</div>}
-            <div className="whitespace-pre-wrap">{m.body}</div>
-            <div className="mt-1 text-left text-[10px] text-zinc-500">{formatDateTime(m.createdAt)}</div>
+      {bubbles.map((m) => {
+        const meta = (m.meta ?? {}) as Record<string, unknown>;
+        const media = meta.waMedia as WaMedia | undefined;
+        const tick = typeof meta.waStatus === "string" ? TICKS[meta.waStatus] : undefined;
+        const mediaOnly = media && /^(📷|🎬|🎤|📎|מדבקה)/.test(m.body);
+        return (
+          <div key={m.id} className={cx("flex", m.direction === "IN" ? "justify-start" : "justify-end")}>
+            <div className={cx("max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-xs", m.direction === "IN" ? "rounded-tr-sm bg-white ring-1 ring-zinc-200" : channel === "WHATSAPP" ? "rounded-tl-sm bg-emerald-100" : "rounded-tl-sm bg-brand-100", meta.waStatus === "failed" && "ring-1 ring-red-300")}>
+              {m.subject && <div className="mb-1 font-semibold">{m.subject}</div>}
+              {media && <MediaPreview media={media} />}
+              {!mediaOnly && <div className="whitespace-pre-wrap">{m.body}</div>}
+              {typeof meta.waError === "string" && <div className="mt-1 text-xs text-red-700">{meta.waError}</div>}
+              <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-zinc-500" dir="ltr">
+                {tick && <span className={tick.cls} title={tick.title}>{tick.mark}</span>}
+                <span>{formatDateTime(m.createdAt)}</span>
+                {typeof meta.waTemplate === "string" && <span dir="rtl">· תבנית</span>}
+                {meta.source === "business-app" && <span dir="rtl">· מהאפליקציה</span>}
+                {meta.provider === "sandbox" && <span dir="rtl">· סנדבוקס</span>}
+              </div>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

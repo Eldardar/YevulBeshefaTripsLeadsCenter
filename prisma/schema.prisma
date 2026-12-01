@@ -225,6 +225,8 @@ model Interaction {
   automatic   Boolean  @default(false)
   authorId    String?
   author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  // Provider message id (WhatsApp "wamid…") – dedups webhook retries and links delivery statuses
+  externalId  String?  @unique
   createdAt   DateTime @default(now())
 
   @@index([customerId, createdAt])
@@ -320,6 +322,10 @@ model OutboundMessage {
   status       String    @default("SCHEDULED")
   error        String?
   sentAt       DateTime?
+  // Provider message id returned on send (WhatsApp "wamid…")
+  providerId   String?
+  // WhatsApp Cloud API approved template: { name, language, params: string[] }. Body holds the rendered preview.
+  waTemplate   Json?
   // Free-form tag so automations can cancel their own messages (e.g. "questionnaire-reminder")
   purpose      String?
   // bulk sends (sequences) must respect consent; 1:1 rep messages do not
@@ -331,6 +337,7 @@ model OutboundMessage {
 
   @@index([status, scheduledAt])
   @@index([customerId])
+  @@index([providerId])
 }
 
 // ───────────────────────── Lists & sequences ─────────────────────────

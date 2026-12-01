@@ -112,10 +112,10 @@ function digestEmail(user: User, items: Notification[], s: Settings) {
 }
 
 async function send(user: User, ids: string[], mail: { subject: string; body: string }) {
-  const res = await getProvider()
+  const res = await getProvider("EMAIL")
     .send({ channel: "EMAIL", to: user.email, subject: mail.subject, body: mail.body })
     .catch((e) => ({ ok: false as const, error: String(e) }));
-  if (getProvider().name === "sandbox") console.info(`[notify:sandbox] email to ${user.email}: ${mail.subject}`);
+  if (getProvider("EMAIL").name === "sandbox") console.info(`[notify:sandbox] email to ${user.email}: ${mail.subject}`);
   await db.notification.updateMany({
     where: { id: { in: ids } },
     data: res.ok ? { emailStatus: "SENT", emailedAt: new Date() } : { emailStatus: "FAILED", emailError: res.error },

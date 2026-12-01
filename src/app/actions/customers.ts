@@ -15,6 +15,7 @@ import { setInquiryStatus, logCall } from "@/lib/services/status";
 import { createTask } from "@/lib/services/tasks";
 import { customerName, notify } from "@/lib/services/notifications";
 import { scheduleMessage, renderForCustomer } from "@/lib/services/outbound";
+import { listTemplates, renderWaTemplate } from "@/lib/messaging/whatsapp-cloud";
 import { addToList, removeFromList } from "@/lib/services/lists";
 import { customerWhere, parseFilters } from "@/lib/queries/customers";
 
@@ -303,7 +304,7 @@ export async function sendMessageAction(_: ActionState, fd: FormData): Promise<A
   if (c.blocked) return fail("הלקוח מסומן כחסום – לא ניתן לשלוח");
   if (channel === "EMAIL" && !c.email1 && !c.email2) return fail("ללקוח אין כתובת מייל");
   if (channel !== "EMAIL" && c.phoneKeys.length === 0) return fail("ללקוח אין מספר טלפון");
-  await scheduleMessage({
+  const msg = await scheduleMessage({
     customerId,
     channel,
     body,
@@ -314,7 +315,37 @@ export async function sendMessageAction(_: ActionState, fd: FormData): Promise<A
     createdById: user.id,
   });
   rv(customerId);
-  return ok(when ? "ההודעה תוזמנה" : "ההודעה נשלחה");
+  if (when) return ok("ההודעה תוזמנה");
+  const after = await db.outboundMessage.findUnique({ where: { id: msg.id }, select: { status: true, error: true } });
+  return after?.status === "FAILED" ? fail(after.error ?? "השליחה נכשלה") : ok("ההודעה נשלחה");
+}
+
+export async function sendWhatsappTemplateAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const customerId = str(fd, "customerId")!;
+  const name = str(fd, "name");
+  const language = str(fd, "language");
+  if (!name || !language) return fail("יש לבחור תבנית");
+  const list = await listTemplates();
+  if (!list.ok) return fail(list.error);
+  const tpl = list.templates.find((t) => t.name === name && t.language === language && t.supported);
+  if (!tpl) return fail("התבנית לא נמצאה או אינה מאושרת");
+  const params = fd.getAll("params").map((v) => String(v).trim());
+  if (params.length !== tpl.paramCount || params.some((p) => !p)) return fail("יש למלא את כל המשתנים בתבנית");
+  const c = await db.customer.findUniqueOrThrow({ where: { id: customerId } });
+  if (c.blocked) return fail("הלקוח מסומן כחסום – לא ניתן לשלוח");
+  if (c.phoneKeys.length === 0) return fail("ללקוח אין מספר טלפון");
+  const msg = await scheduleMessage({
+    customerId,
+    channel: "WHATSAPP",
+    body: renderWaTemplate(tpl.body, params),
+    createdById: user.id,
+    purpose: "wa-template",
+    waTemplate: { name, language, params },
+  });
+  rv(customerId);
+  const after = await db.outboundMessage.findUnique({ where: { id: msg.id }, select: { status: true, error: true } });
+  return after?.status === "FAILED" ? fail(after.error ?? "השליחה נכשלה") : ok("התבנית נשלחה");
 }
 
 export async function cancelOutbound(_: ActionState, fd: FormData): Promise<ActionState> {

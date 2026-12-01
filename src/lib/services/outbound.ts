@@ -1,10 +1,26 @@
-import type { Customer, User } from "@prisma/client";
+import type { Customer, Prisma, User } from "@prisma/client";
 import { db } from "../db";
 import { getProvider } from "../messaging/provider";
 import { renderTemplate } from "../templates";
 import { getSettings } from "../settings";
 import { formatPhone, whatsappLink } from "../phone";
 import { logInteraction } from "./timeline";
+import { SERVICE_WINDOW_MS } from "../messaging/whatsapp-cloud";
+
+/** Last time the customer wrote to us on WhatsApp (opens Meta's 24h free-form window). */
+export async function lastWhatsappInbound(customerId: string) {
+  const last = await db.interaction.findFirst({
+    where: { customerId, type: "WHATSAPP", direction: "IN" },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  return last?.createdAt ?? null;
+}
+
+export async function whatsappWindowOpen(customerId: string) {
+  const last = await lastWhatsappInbound(customerId);
+  return !!last && Date.now() - last.getTime() < SERVICE_WINDOW_MS;
+}
 
 export async function templateVars(
   customer: Pick<Customer, "firstName" | "lastName" | "ownerId">,
@@ -27,6 +43,8 @@ export async function templateVars(
   };
 }
 
+export type WaTemplateRef = { name: string; language: string; params: string[] };
+
 export async function scheduleMessage(input: {
   customerId: string;
   channel: string;
@@ -39,6 +57,7 @@ export async function scheduleMessage(input: {
   purpose?: string | null;
   bulk?: boolean;
   enrollmentId?: string | null;
+  waTemplate?: WaTemplateRef | null;
 }) {
   const msg = await db.outboundMessage.create({
     data: {
@@ -53,6 +72,7 @@ export async function scheduleMessage(input: {
       purpose: input.purpose ?? null,
       bulk: input.bulk ?? false,
       enrollmentId: input.enrollmentId ?? null,
+      waTemplate: (input.waTemplate ?? undefined) as Prisma.InputJsonValue | undefined,
     },
   });
   if (msg.scheduledAt.getTime() <= Date.now() + 1000) await deliverMessage(msg.id);
@@ -90,23 +110,39 @@ export async function deliverMessage(id: string) {
   const to = msg.channel === "EMAIL" ? c.email1 ?? c.email2 : c.phoneKeys[0];
   if (!to) return fail(msg.channel === "EMAIL" ? "אין כתובת מייל" : "אין מספר טלפון");
 
-  const res = await getProvider().send({
+  const provider = getProvider(msg.channel);
+  const template = (msg.waTemplate as WaTemplateRef | null) ?? null;
+  if (provider.name === "whatsapp-cloud" && !template && !(await whatsappWindowOpen(c.id))) {
+    return fail("עברו יותר מ-24 שעות מההודעה האחרונה של הלקוח בווצאפ – ניתן לשלוח רק תבנית מאושרת");
+  }
+  const res = await provider.send({
     channel: msg.channel,
     to,
     subject: msg.subject,
     body: msg.body,
     mediaUrl: msg.mediaUrl,
+    template,
   });
   if (!res.ok) return fail(res.error);
 
-  await db.outboundMessage.update({ where: { id }, data: { status: "SENT", sentAt: new Date() } });
+  // Sandbox ids aren't unique enough to key on; real provider ids link later delivery-status webhooks
+  const externalId = provider.name !== "sandbox" ? res.providerId ?? null : null;
+  await db.outboundMessage.update({ where: { id }, data: { status: "SENT", sentAt: new Date(), providerId: res.providerId ?? null } });
   await logInteraction({
     customerId: c.id,
     type: msg.channel,
     direction: "OUT",
     subject: msg.subject,
     body: msg.body,
-    meta: { outboundId: msg.id, provider: getProvider().name, purpose: msg.purpose },
+    externalId,
+    meta: {
+      outboundId: msg.id,
+      provider: provider.name,
+      purpose: msg.purpose,
+      ...(externalId && msg.channel === "WHATSAPP" ? { waStatus: "sent" } : {}),
+      ...(template ? { waTemplate: template.name } : {}),
+      ...(msg.mediaUrl ? { mediaUrl: msg.mediaUrl } : {}),
+    },
     automatic: !msg.createdById,
     authorId: msg.createdById,
   });
