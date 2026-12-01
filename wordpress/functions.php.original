@@ -1,0 +1,48 @@
+<?php
+
+class siniFrameWork
+{
+
+    public function __construct()
+    {
+        $this->helper();
+    }
+
+    public function helper()
+    {
+        include_once( get_template_directory() . '/inc/core_func.php' );
+        include_once( get_template_directory() . '/inc/scripts-enquer_func.php' );
+        include_once( get_template_directory() . '/inc/acf_func.php' );
+        include_once( get_template_directory() . '/inc/security_func.php' );
+        include_once( get_template_directory() . '/inc/svg_func.php' );
+        include_once( get_template_directory() . '/inc/breadcrumb_func.php' );
+        include_once( get_template_directory() . '/inc/posts_func.php' );
+        include_once( get_template_directory() . '/inc/testimonial_func.php' );
+        include_once( get_template_directory() . '/inc/custom_tax_func.php' );
+        include_once( get_template_directory() . '/inc/trip_func.php' );
+        include_once( get_template_directory() . '/inc/search_func.php' );
+        
+        if ( is_plugin_active( 'woocommerce/woocommerce.php' ) ) {
+            include_once get_template_directory() . '/inc/woocommerce/woo_func.php';
+			include_once get_template_directory() . '/inc/woocommerce/woo_trip_detail_page.php';
+			include_once get_template_directory() . '/inc/woocommerce/woo_trip_order_review.php';
+			include_once get_template_directory() . '/inc/woocommerce/woo_checkout_func.php';
+            include_once get_template_directory() . '/inc/trip_product_admin_settings.php';
+            include_once get_template_directory() . '/inc/woocommerce/woo_order_admin_details.php';
+            include_once get_template_directory() . '/inc/woocommerce/woo_attach_pdf_new_order.php';
+        }
+
+        // Register Custom Post Types
+        include_once( get_template_directory() . '/post-types/testimonials.php' );
+        include_once( get_template_directory() . '/post-types/landing-page.php' );
+        include_once( get_template_directory() . '/post-types/thankyou-page.php' );
+        include_once( get_template_directory() . '/post-types/trips.php' );
+		
+		// icredit
+	    include_once 'inc/icredit.php';
+    }
+
+}
+
+// Install Theme
+$intall_theme = new siniFrameWork();
