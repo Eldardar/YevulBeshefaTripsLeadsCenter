@@ -140,6 +140,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   ["/api/webhooks/questionnaire", "שאלון אבחון ומיון (Fillout / גוגל / בוט ווצאפ) – מעדכן את אפיון הלקוח"],
                   ["/api/webhooks/calendly", "קביעת / ביטול שיחה בקלנדלי – יוצר תזכורת לנציג"],
                   ["/api/webhooks/order", "הזמנה ותשלום מהאתר – יוצר הזמנה, מעדכן מקומות פנויים ורשימות"],
+                  ["/api/webhooks/woocommerce", "ווקומרס (Order created / updated) – לקוח, הזמנה וסטטוס תשלום. מאומת בחתימה עם WOOCOMMERCE_WEBHOOK_SECRET ולא ב-x-api-key"],
+                  ["/embed/lead?trip=<שם הטיול>", "טופס השארת פרטים להטמעה באתר (iframe) – ליד חדש עם שיוך לטיול"],
                   ["/api/webhooks/product", "תאריך טיול חדש באתר – יוצר מוצר חדש"],
                   ["/api/webhooks/call", "מרכזיה: שיחה שלא נענתה (מענה אוטומטי + תזכורת) / שיחה שהסתיימה (תיעוד + הקלטה)"],
                   ["/api/webhooks/message", "הודעה נכנסת: ווצאפ / SMS / מייל / מוקד השארת הודעה"],

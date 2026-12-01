@@ -72,9 +72,20 @@ npm run dev
 | `/api/webhooks/questionnaire` | פורמט Fillout (`submission.questions[{name,value}]`) או `answers[{question,value}]`. השאלות מזוהות לפי מילות מפתח בנוסח (סוג טיולים, לינה, מאמץ, שנת לידה…) והתשובות לפי הטקסט בעברית. הלקוח מזוהה לפי טלפון / מייל |
 | `/api/webhooks/calendly` | Webhook של Calendly (`invitee.created` / `invitee.canceled`) – יוצר / מבטל תזכורת לשיחה |
 | `/api/webhooks/order` | `externalId`, `departureId` או `departureExternalId`, `firstName`, `lastName`, `phone`, `email`, `participants`, `totalAmount`, `paidAmount`, `status`, `specialRequests`, `participantNames`, `formData{…}` |
+| `/api/webhooks/woocommerce` | Webhook של ווקומרס (נושאים Order created + Order updated, גרסת API v3). מאומת בחתימה `x-wc-webhook-signature` מול `WOOCOMMERCE_WEBHOOK_SECRET` (לא צריך `x-api-key`). כל מוצר = טיול (לפי שם), התאריך מ-`departure_date` בפריט. `pending` → ליד בלבד, `processing`/`completed`/`part-paid*` → הזמנה מאושרת ושולמה, `on-hold`/`j5` → הזמנה ממתינה, `cancelled`/`refunded`/`failed` → ביטול ההזמנה |
 | `/api/webhooks/product` | `externalId`, `tripName`, `destination`, `tripType`, `effortLevel`, `startDate`, `endDate`, `capacity`, `price` |
 | `/api/webhooks/call` | `event` (`missed`/`completed`), `phone`, `direction`, `agentEmail`, `durationSec`, `recordingUrl`, `note` |
 | `/api/webhooks/message` | `channel` (`WHATSAPP`/`SMS`/`EMAIL`/`VOICEMAIL`), `from`, `name`, `subject`, `body`. הודעת "הסר" מבטלת הרשאת דיוור בערוץ |
+
+### טופס השארת פרטים להטמעה באתר
+
+במקום טופס חיצוני (Smoove), מטמיעים בעמוד הטיול:
+
+```html
+<iframe src="https://crm.example.com/embed/lead?trip=סיני – מסע במרומי סיני 5 ימים" width="900" height="244" style="max-width:100%;border:0"></iframe>
+```
+
+פרמטרים: `trip` (שם הטיול כפי שמופיע ב-CRM), `page` (טקסט חופשי לפירוט המקור), `email=1` (מציג שדה דוא״ל), `accent` / `text` (צבעים בהקס בלי #). האתרים שמותר להם להטמיע מוגדרים ב-`EMBED_ALLOWED_ORIGINS`. הטופס ציבורי ומוגן במלכודת בוטים, זמן מילוי מינימלי והגבלת קצב לכל IP.
 
 דוגמה:
 

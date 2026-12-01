@@ -36,11 +36,13 @@ export async function createOrder(input: {
   formData?: Prisma.InputJsonValue;
   externalId?: string | null;
   createdById?: string | null;
+  // Already paid elsewhere (e.g. WooCommerce): record it even if the date is full / closed
+  force?: boolean;
 }) {
   const dep = await db.departure.findUniqueOrThrow({ where: { id: input.departureId }, include: { trip: true } });
-  if (dep.status === "CANCELED" || dep.status === "COMPLETED") throw new Error("לא ניתן להירשם לתאריך זה");
+  if (!input.force && (dep.status === "CANCELED" || dep.status === "COMPLETED")) throw new Error("לא ניתן להירשם לתאריך זה");
   const taken = await seatsTaken(dep.id);
-  if (taken + input.participants > dep.capacity) {
+  if (!input.force && taken + input.participants > dep.capacity) {
     throw new Error(`אין מספיק מקומות פנויים (נותרו ${Math.max(0, dep.capacity - taken)})`);
   }
 
