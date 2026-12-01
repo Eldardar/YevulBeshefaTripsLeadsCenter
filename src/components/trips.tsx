@@ -5,7 +5,7 @@ export function depStatusColor(s: string) {
   return s === "OPEN" ? "emerald" : s === "SOLD_OUT" ? "red" : s === "COMPLETED" ? "violet" : "zinc";
 }
 
-export function TripFields({ trip }: { trip?: { id: string; internalName: string; publicName: string | null; destination: string; tripType: string; effortLevel: string; description: string | null; url: string | null; active: boolean } }) {
+export function TripFields({ trip }: { trip?: { id: string; internalName: string; publicName: string | null; destination: string; tripType: string; effortLevel: string; description: string | null; url: string | null; detailsMessage?: string | null; active: boolean } }) {
   return (
     <>
       {trip && <input type="hidden" name="id" value={trip.id} />}
@@ -18,6 +18,10 @@ export function TripFields({ trip }: { trip?: { id: string; internalName: string
       </div>
       <Field label="קישור לדף הטיול באתר"><input name="url" defaultValue={trip?.url ?? ""} className="input" dir="ltr" /></Field>
       <Field label="תיאור"><textarea name="description" defaultValue={trip?.description ?? ""} className="input" /></Field>
+      <Field label="הודעת פרטי הטיול – נשלחת לליד שהשאיר פרטים בעמוד הטיול באתר">
+        <textarea name="detailsMessage" defaultValue={trip?.detailsMessage ?? ""} className="input min-h-28" placeholder="היי {{שם_פרטי}}, תודה על ההתעניינות ב{{טיול}}! כל הפרטים: {{קישור_טיול}}" />
+        <span className="mt-1 block text-xs text-zinc-500">משתנים: {"{{שם_פרטי}} {{טיול}} {{קישור_טיול}} {{שם_נציג}} {{קישור_ווצאפ}}"}. ריק = לא נשלחת הודעה. הערוץ נקבע בהגדרות.</span>
+      </Field>
       <Field label="פעיל"><select name="active" defaultValue={trip?.active === false ? "no" : "yes"} className="input"><option value="yes">כן</option><option value="no">לא</option></select></Field>
     </>
   );

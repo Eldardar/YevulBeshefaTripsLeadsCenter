@@ -20,6 +20,8 @@ export type Settings = {
   missedCallFollowupMinutes: number;
   missedCallAutoReply: { enabled: boolean; channel: string; body: string };
   welcomeMessage: { enabled: boolean; channel: string; body: string };
+  // Per-trip details message (text set on each trip) sent to website leads that name the trip
+  tripDetailsMessage: { enabled: boolean; channel: string };
   // Customer journey: questionnaire reminder the next day at a fixed hour if not filled
   questionnaireReminder: { enabled: boolean; hour: number; channel: string; body: string };
   questionnaireUrl: string;
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
     channel: "WHATSAPP",
     body: "היי {{שם_פרטי}}, קיבלנו את פנייתך ל{{חברה}} 🌍 נציג/ה יחזרו אליך בהקדם. בינתיים, כדי שנתאים לך את הטיול הנכון, נשמח שתמלא/י שאלון קצר: {{קישור_שאלון}}",
   },
+  tripDetailsMessage: { enabled: true, channel: "SMS" },
   questionnaireReminder: {
     enabled: true,
     hour: 17,

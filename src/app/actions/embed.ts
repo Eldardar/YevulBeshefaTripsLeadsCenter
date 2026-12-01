@@ -57,6 +57,7 @@ export async function submitWebsiteLead(_: ActionState, fd: FormData): Promise<A
       consentEmail: consent,
       consentSms: consent,
       consentWhatsapp: consent,
+      sendTripDetails: true,
     });
   } catch (e) {
     console.error("website lead form failed", e);

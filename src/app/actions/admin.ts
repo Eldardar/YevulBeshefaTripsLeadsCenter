@@ -61,6 +61,7 @@ export async function saveGeneralSettings(_: ActionState, fd: FormData): Promise
     questionnaireUrl: str(fd, "questionnaireUrl") ?? "",
     calendlyUrl: str(fd, "calendlyUrl") ?? "",
     welcomeMessage: { enabled: bool(fd, "welcomeEnabled"), channel: str(fd, "welcomeChannel") ?? "WHATSAPP", body: str(fd, "welcomeBody") ?? "" },
+    tripDetailsMessage: { enabled: bool(fd, "tdEnabled"), channel: str(fd, "tdChannel") ?? "SMS" },
     questionnaireReminder: {
       enabled: bool(fd, "qrEnabled"),
       hour: int(fd, "qrHour") ?? 17,

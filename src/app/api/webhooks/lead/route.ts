@@ -46,6 +46,8 @@ export const POST = webhookHandler("lead", async (body) => {
     consentEmail: consentAll || b(body.consentEmail),
     consentSms: consentAll || b(body.consentSms),
     consentWhatsapp: consentAll || b(body.consentWhatsapp),
+    // Website trip-page form → send the trip's details message (replaces the Smoove automation)
+    sendTripDetails: b(body.sendTripDetails) || (source === "WEBSITE_FORM" && !!tripId),
   });
   return { customerId: customer.id, customerNumber: customer.number, inquiryId: inquiry.id, isNewCustomer, isNewInquiry };
 });

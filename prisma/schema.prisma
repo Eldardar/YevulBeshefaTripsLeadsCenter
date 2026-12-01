@@ -424,6 +424,8 @@ model Trip {
   effortLevel String
   description String?
   url         String?
+  // Sent to a website lead who asks about this trip (replaces the Smoove details message)
+  detailsMessage String?
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   departures  Departure[]

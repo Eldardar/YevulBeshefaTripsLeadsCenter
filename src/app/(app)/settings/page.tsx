@@ -109,6 +109,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <textarea name="welcomeBody" defaultValue={s.welcomeMessage.body} className="input min-h-32" />
               </div>
               <div className="space-y-2 rounded-lg border border-zinc-200 p-3">
+                <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="tdEnabled" defaultChecked={s.tripDetailsMessage.enabled} className="size-4 accent-brand-600" /> פרטי הטיול לליד מטופס באתר</label>
+                <Select name="tdChannel" options={CHANNELS} defaultValue={s.tripDetailsMessage.channel} />
+                <p className="text-xs text-zinc-500">נוסח ההודעה נקבע בכל טיול (עמוד הטיול ← עריכת טיול). נשלח פעם אחת ביום לכל לקוח וטיול, רק לטיולים שהוגדר להם נוסח.</p>
+              </div>
+              <div className="space-y-2 rounded-lg border border-zinc-200 p-3">
                 <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="qrEnabled" defaultChecked={s.questionnaireReminder.enabled} className="size-4 accent-brand-600" /> תזכורת שאלון למחרת (אם לא מולא)</label>
                 <div className="flex gap-2"><Select name="qrChannel" options={CHANNELS} defaultValue={s.questionnaireReminder.channel} /><input name="qrHour" defaultValue={s.questionnaireReminder.hour} className="input w-20" inputMode="numeric" title="שעה" /></div>
                 <textarea name="qrBody" defaultValue={s.questionnaireReminder.body} className="input min-h-32" />

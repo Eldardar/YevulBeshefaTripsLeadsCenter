@@ -112,6 +112,7 @@ export async function saveTrip(_: ActionState, fd: FormData): Promise<ActionStat
     effortLevel: str(fd, "effortLevel") ?? "03",
     description: str(fd, "description"),
     url: str(fd, "url"),
+    detailsMessage: str(fd, "detailsMessage"),
     active: str(fd, "active") !== "no",
   };
   if (!data.internalName) return fail("יש להזין שם פנימי");

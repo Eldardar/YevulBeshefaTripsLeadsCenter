@@ -45,6 +45,8 @@ export type LeadInput = {
   consentWhatsapp?: boolean;
   // Skip welcome message / questionnaire reminder (e.g. manual entry by a rep on the phone)
   silent?: boolean;
+  // Website lead asking about a specific trip: send that trip's details message
+  sendTripDetails?: boolean;
   ownerId?: string | null;
   authorId?: string | null;
 };
@@ -166,6 +168,27 @@ export async function intakeLead(input: LeadInput) {
   if (trip) {
     const l = AUTO_LISTS.tripInterest(trip.id, trip.internalName);
     await addToAutoList(l.key, l.name, customer.id);
+  }
+
+  if (input.sendTripDetails && !input.silent && trip?.detailsMessage && s.tripDetailsMessage.enabled && !customer.blocked) {
+    const channel = s.tripDetailsMessage.channel;
+    const reachable = channel === "EMAIL" ? customer.emailKeys.length > 0 : customer.phoneKeys.length > 0;
+    const purpose = `trip-details:${trip.id}`;
+    const sentToday = await db.outboundMessage.findFirst({
+      where: { customerId: customer.id, purpose, createdAt: { gte: addDays(new Date(), -1) } },
+      select: { id: true },
+    });
+    if (reachable && !sentToday) {
+      const tripName = trip.publicName ?? trip.internalName;
+      const vars = await templateVars(customer, { טיול: tripName, קישור_טיול: trip.url });
+      await scheduleMessage({
+        customerId: customer.id,
+        channel,
+        subject: channel === "EMAIL" ? `פרטי הטיול: ${tripName}` : null,
+        body: renderTemplate(trip.detailsMessage, vars),
+        purpose,
+      });
+    }
   }
 
   if (isNewInquiry) {
