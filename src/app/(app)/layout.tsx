@@ -12,9 +12,10 @@ import { logout, setPresence, toggleClock } from "../actions/session";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const isAdmin = user.role === "ADMIN";
-  const [overdue, shift] = await Promise.all([
+  const [overdue, shift, unreadNotifications] = await Promise.all([
     db.task.count({ where: { assigneeId: user.id, status: "OPEN", dueAt: { lte: new Date() } } }),
     db.shift.findFirst({ where: { userId: user.id, clockOut: null }, orderBy: { clockIn: "desc" } }),
+    db.notification.count({ where: { userId: user.id, readAt: null } }),
   ]);
 
   const groups = [
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       items: [
         { href: "/", label: "הדשבורד שלי", icon: "home" },
         { href: "/tasks", label: "תזכורות ומשימות", icon: "check", badge: overdue },
+        { href: "/notifications", label: "מרכז התראות", icon: "bell", badge: unreadNotifications },
         { href: "/customers", label: "לקוחות", icon: "users" },
         { href: "/pipeline", label: "פייפליין פניות", icon: "kanban" },
       ],
@@ -91,6 +93,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <Icon name="clock" />
               {shift ? `יציאה (נכנסת ${formatTime(shift.clockIn)})` : "כניסה למשמרת"}
             </ActionButton>
+            <Link
+              href="/notifications"
+              className="btn-ghost btn-sm relative"
+              title={unreadNotifications ? `${unreadNotifications} התראות חדשות` : "מרכז התראות"}
+              aria-label="מרכז התראות"
+            >
+              <Icon name="bell" className="size-5" />
+              {unreadNotifications > 0 && (
+                <span className="absolute -top-0.5 -end-0.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-4 text-white">
+                  {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                </span>
+              )}
+            </Link>
             <div className="flex items-center gap-2 border-s border-zinc-200 ps-3">
               <Link href="/account" className="flex items-center gap-2" title="החשבון שלי">
                 <Avatar name={user.name} />

@@ -21,6 +21,11 @@ function dayWindow(date: Date, s: Settings): { start: Date; end: Date } | null {
   };
 }
 
+// A working day (per company work hours) that is not a blocked date (חג)
+export function isWorkingDay(date: Date, s: Settings): boolean {
+  return !!dayWindow(date, s);
+}
+
 export function isWorkingTime(date: Date, s: Settings): boolean {
   const w = dayWindow(date, s);
   return !!w && date >= w.start && date < w.end;

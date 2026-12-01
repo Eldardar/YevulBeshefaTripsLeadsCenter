@@ -3,6 +3,8 @@ import { getSettings } from "../settings";
 import { addMinutes } from "../time";
 import { nextWorkingTime } from "../workhours";
 import { logInteraction } from "./timeline";
+import { customerName, notify } from "./notifications";
+import { formatDateTime } from "../time";
 
 export async function createTask(input: {
   customerId: string;
@@ -23,8 +25,19 @@ export async function createTask(input: {
       note: input.note,
       automatic: input.automatic ?? false,
     },
-    include: { assignee: true },
+    include: { assignee: true, customer: { select: { firstName: true, lastName: true } } },
   });
+  if (!task.automatic && input.createdById) {
+    await notify({
+      userId: task.assigneeId,
+      type: "TASK_ASSIGNED",
+      title: `תזכורת חדשה עבורך: ${customerName(task.customer)}`,
+      body: `${input.note} (${formatDateTime(input.dueAt)})`,
+      link: `/customers/${input.customerId}`,
+      customerId: input.customerId,
+      actorId: input.createdById,
+    });
+  }
   await logInteraction({
     customerId: input.customerId,
     inquiryId: input.inquiryId,

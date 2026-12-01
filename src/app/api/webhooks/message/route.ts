@@ -5,6 +5,7 @@ import { logInteraction } from "@/lib/services/timeline";
 import { createTask } from "@/lib/services/tasks";
 import { getSettings } from "@/lib/settings";
 import { nextWorkingTime } from "@/lib/workhours";
+import { customerName, notify } from "@/lib/services/notifications";
 
 /**
  * Inbound message: WhatsApp (unofficial/official), SMS, email, or a voicemail-center message.
@@ -39,10 +40,19 @@ export const POST = webhookHandler("message", async (body) => {
     await logInteraction({ customerId: customer.id, inquiryId: inquiry?.id, type: "CALL", direction: "IN", callOutcome: "MISSED_INBOUND", subject: "הודעה במוקד", body: text, important: true, automatic: true });
     const st = await getSettings();
     await createTask({ customerId: customer.id, inquiryId: inquiry?.id, assigneeId: inquiry?.ownerId ?? customer.ownerId, dueAt: nextWorkingTime(new Date(), st), note: "הודעה מהמוקד – לחזור ללקוח", automatic: true });
+    await notify({ userId: inquiry?.ownerId ?? customer.ownerId, type: "MISSED_CALL", title: `הודעה במוקד מ${customerName(customer)}`, body: text, link: `/customers/${customer.id}`, customerId: customer.id });
     return { customerId: customer.id };
   }
 
   await logInteraction({ customerId: customer.id, inquiryId: inquiry?.id, type: channel, direction: "IN", subject: s(body.subject), body: text, automatic: true });
+  await notify({
+    userId: inquiry?.ownerId ?? customer.ownerId,
+    type: "INBOUND_MESSAGE",
+    title: `${channel === "SMS" ? "SMS" : isEmail ? "מייל" : "ווצאפ"} חדש מ${customerName(customer)}`,
+    body: [s(body.subject), text].filter(Boolean).join(" – "),
+    link: `/customers/${customer.id}`,
+    customerId: customer.id,
+  });
 
   if (/^\s*(הסר|הסרה|stop|unsubscribe)\s*$/i.test(text)) {
     const field = channel === "SMS" ? "consentSms" : isEmail ? "consentEmail" : "consentWhatsapp";

@@ -35,6 +35,8 @@ model User {
   presence     Presence @default(AVAILABLE)
   lastSeenAt   DateTime?
   lastLeadAssignedAt DateTime?
+  // Per-user notification / email preferences (see src/lib/notifications.ts)
+  notificationPrefs Json?
   createdAt    DateTime @default(now())
 
   customers      Customer[]    @relation("CustomerOwner")
@@ -45,6 +47,32 @@ model User {
   shifts         Shift[]
   ordersCreated  Order[]
   outbound       OutboundMessage[]
+  notifications  Notification[]
+}
+
+// In-app notification for a user; may also be delivered by email (immediately or in a daily digest)
+model Notification {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // NEW_LEAD, CUSTOMER_ASSIGNED, TASK_ASSIGNED, TASK_DUE, INBOUND_MESSAGE, MISSED_CALL, CUSTOMER_FORM, NEW_ORDER
+  type        String
+  title       String
+  body        String    @default("")
+  link        String?
+  customerId  String?
+  readAt      DateTime?
+  // Email delivery: NONE (not wanted), PENDING, SENT, SKIPPED, FAILED
+  emailStatus String    @default("NONE")
+  // INSTANT, AWAY, DIGEST
+  emailMode   String?
+  emailDueAt  DateTime?
+  emailedAt   DateTime?
+  emailError  String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@index([emailStatus, emailDueAt])
 }
 
 model Shift {
@@ -219,6 +247,8 @@ model Task {
   // OPEN / DONE / CANCELED
   status      String    @default("OPEN")
   doneAt      DateTime?
+  // When the assignee was notified that this task is due
+  dueNotifiedAt DateTime?
   createdAt   DateTime  @default(now())
 
   @@index([assigneeId, status, dueAt])

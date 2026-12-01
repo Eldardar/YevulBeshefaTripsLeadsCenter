@@ -4,6 +4,7 @@ import { findCustomerByContact, intakeLead } from "@/lib/services/leads";
 import { createTask } from "@/lib/services/tasks";
 import { logInteraction } from "@/lib/services/timeline";
 import { formatDateTime } from "@/lib/time";
+import { customerName, notify } from "@/lib/services/notifications";
 
 /** Calendly webhook (invitee.created / invitee.canceled): a call with a rep was booked. */
 export const POST = webhookHandler("calendly", async (body) => {
@@ -26,6 +27,7 @@ export const POST = webhookHandler("calendly", async (body) => {
     const tasks = await db.task.findMany({ where: { customerId: customer.id, status: "OPEN", note: { contains: "קלנדלי" } } });
     for (const t of tasks) await db.task.update({ where: { id: t.id }, data: { status: "CANCELED" } });
     await logInteraction({ customerId: customer.id, type: "SYSTEM", direction: "IN", body: "הלקוח ביטל את השיחה שנקבעה בקלנדלי", important: true, automatic: true });
+    await notify({ userId: customer.ownerId, type: "CUSTOMER_FORM", title: `${customerName(customer)} ביטל/ה שיחה שנקבעה בקלנדלי`, link: `/customers/${customer.id}`, customerId: customer.id });
     return { canceled: tasks.length };
   }
 
@@ -40,5 +42,6 @@ export const POST = webhookHandler("calendly", async (body) => {
     automatic: true,
   });
   await logInteraction({ customerId: customer.id, inquiryId: inquiry?.id, type: "FORM", direction: "IN", body: `הלקוח קבע שיחה עם נציג לתאריך ${formatDateTime(start)}`, important: true, automatic: true, meta: { eventUri } });
+  await notify({ userId: inquiry?.ownerId ?? customer.ownerId, type: "CUSTOMER_FORM", title: `${customerName(customer)} קבע/ה שיחה בקלנדלי`, body: formatDateTime(start), link: `/customers/${customer.id}`, customerId: customer.id });
   return { customerId: customer.id };
 });

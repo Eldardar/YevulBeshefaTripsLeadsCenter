@@ -13,6 +13,7 @@ import { intakeLead, findCustomerByContact } from "@/lib/services/leads";
 import { logInteraction } from "@/lib/services/timeline";
 import { setInquiryStatus, logCall } from "@/lib/services/status";
 import { createTask } from "@/lib/services/tasks";
+import { customerName, notify } from "@/lib/services/notifications";
 import { scheduleMessage, renderForCustomer } from "@/lib/services/outbound";
 import { addToList, removeFromList } from "@/lib/services/lists";
 import { customerWhere, parseFilters } from "@/lib/queries/customers";
@@ -192,10 +193,21 @@ export async function reassign(_: ActionState, fd: FormData): Promise<ActionStat
   const customerId = str(fd, "customerId")!;
   const ownerId = str(fd, "ownerId");
   const owner = ownerId ? await db.user.findUnique({ where: { id: ownerId } }) : null;
-  await db.customer.update({ where: { id: customerId }, data: { ownerId } });
+  const before = await db.customer.findUniqueOrThrow({ where: { id: customerId } });
+  const c = await db.customer.update({ where: { id: customerId }, data: { ownerId } });
   await db.inquiry.updateMany({ where: { customerId, closedAt: null }, data: { ownerId } });
   await db.task.updateMany({ where: { customerId, status: "OPEN" }, data: { assigneeId: ownerId } });
   await logInteraction({ customerId, type: "SYSTEM", body: `הלקוח הועבר לטיפול: ${owner?.name ?? "ללא נציג"}`, authorId: user.id });
+  if (ownerId && ownerId !== before.ownerId) {
+    await notify({
+      userId: ownerId,
+      type: "CUSTOMER_ASSIGNED",
+      title: `${user.name} העביר/ה אליך לקוח: ${customerName(c)}`,
+      link: `/customers/${customerId}`,
+      customerId,
+      actorId: user.id,
+    });
+  }
   rv(customerId);
   return ok("הנציג עודכן");
 }

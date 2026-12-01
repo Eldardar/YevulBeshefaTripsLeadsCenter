@@ -4,6 +4,7 @@ import { extractAnswers, findContact, mapAnswers } from "@/lib/questionnaire";
 import { findCustomerByContact, intakeLead } from "@/lib/services/leads";
 import { logInteraction } from "@/lib/services/timeline";
 import { cancelScheduledByPurpose } from "@/lib/services/outbound";
+import { customerName, notify } from "@/lib/services/notifications";
 
 /**
  * Sorting questionnaire (Fillout on the thank-you page / Google Form / WhatsApp bot).
@@ -33,5 +34,6 @@ export const POST = webhookHandler("questionnaire", async (body) => {
     important: true,
     automatic: true,
   });
+  await notify({ userId: customer.ownerId, type: "CUSTOMER_FORM", title: `${customerName(customer)} מילא/ה את שאלון המיון`, link: `/customers/${customer.id}`, customerId: customer.id });
   return { customerId: customer.id, fieldsUpdated: Object.keys(data) };
 });

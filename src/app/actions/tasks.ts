@@ -8,6 +8,7 @@ import { addMinutes, parseLocalInput, formatDateTime } from "@/lib/time";
 import { getSettings } from "@/lib/settings";
 import { nextWorkingTime } from "@/lib/workhours";
 import { logInteraction } from "@/lib/services/timeline";
+import { customerName, notify } from "@/lib/services/notifications";
 
 const rv = (customerId: string) => {
   revalidatePath("/");
@@ -38,7 +39,7 @@ export async function snoozeTask(_: ActionState, fd: FormData): Promise<ActionSt
   const s = await getSettings();
   const minutes = int(fd, "minutes");
   const due = minutes ? nextWorkingTime(addMinutes(new Date(), minutes), s) : nextWorkingTime(addMinutes(new Date(), 60 * 14), s);
-  const t = await db.task.update({ where: { id }, data: { dueAt: due } });
+  const t = await db.task.update({ where: { id }, data: { dueAt: due, dueNotifiedAt: null } });
   rv(t.customerId);
   return ok(`נדחה ל-${formatDateTime(due)}`);
 }
@@ -51,9 +52,20 @@ export async function rescheduleTask(_: ActionState, fd: FormData): Promise<Acti
   const before = await db.task.findUniqueOrThrow({ where: { id } });
   const t = await db.task.update({
     where: { id },
-    data: { dueAt: due, note: str(fd, "note") ?? before.note, assigneeId: str(fd, "assigneeId") ?? before.assigneeId },
-    include: { assignee: true },
+    data: { dueAt: due, dueNotifiedAt: null, note: str(fd, "note") ?? before.note, assigneeId: str(fd, "assigneeId") ?? before.assigneeId },
+    include: { assignee: true, customer: { select: { firstName: true, lastName: true } } },
   });
+  if (t.assigneeId !== before.assigneeId) {
+    await notify({
+      userId: t.assigneeId,
+      type: "TASK_ASSIGNED",
+      title: `${user.name} העביר/ה אליך תזכורת: ${customerName(t.customer)}`,
+      body: `${t.note} (${formatDateTime(due)})`,
+      link: `/customers/${t.customerId}`,
+      customerId: t.customerId,
+      actorId: user.id,
+    });
+  }
   await logInteraction({ customerId: t.customerId, inquiryId: t.inquiryId, type: "TASK", body: `תזכורת עודכנה: ${formatDateTime(due)}${t.assignee ? ` · ${t.assignee.name}` : ""} – ${t.note}`, authorId: user.id });
   rv(t.customerId);
   return ok("התזכורת עודכנה");

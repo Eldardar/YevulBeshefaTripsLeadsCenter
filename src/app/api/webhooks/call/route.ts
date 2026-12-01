@@ -8,6 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { renderTemplate } from "@/lib/templates";
 import { addMinutes } from "@/lib/time";
 import { nextWorkingTime } from "@/lib/workhours";
+import { customerName, notify } from "@/lib/services/notifications";
 
 /**
  * Telephony / call-center events.
@@ -41,6 +42,7 @@ export const POST = webhookHandler("call", async (body) => {
       note: "לחזור ללקוח – שיחה נכנסת שלא נענתה",
       automatic: true,
     });
+    await notify({ userId: inquiry?.ownerId ?? customer.ownerId, type: "MISSED_CALL", title: `שיחה שלא נענתה מ${customerName(customer)}`, body: phone, link: `/customers/${customer.id}`, customerId: customer.id });
     return { customerId: customer.id };
   }
 

@@ -1,5 +1,6 @@
 import { processDueMessages } from "./outbound";
 import { processSequences } from "./sequences";
+import { notifyDueTasks, processNotificationEmails } from "./notifications";
 
 let running = false;
 
@@ -9,7 +10,9 @@ export async function runTick() {
   try {
     const sequences = await processSequences();
     const messages = await processDueMessages();
-    return { sequences, messages };
+    const dueTasks = await notifyDueTasks();
+    const notificationEmails = await processNotificationEmails();
+    return { sequences, messages, dueTasks, notificationEmails };
   } finally {
     running = false;
   }

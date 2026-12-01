@@ -4,6 +4,7 @@ import { formatDate } from "../time";
 import { logInteraction } from "./timeline";
 import { setInquiryStatus } from "./status";
 import { addToAutoList, removeFromAutoList, AUTO_LISTS } from "./lists";
+import { customerName, notify } from "./notifications";
 
 export async function seatsTaken(departureId: string) {
   const agg = await db.order.aggregate({
@@ -84,6 +85,19 @@ export async function createOrder(input: {
   if (inquiry) {
     await db.inquiry.update({ where: { id: inquiry.id }, data: { trips: { connect: { id: dep.tripId } } } });
     await setInquiryStatus(inquiry.id, "REG_NEW", { authorId: input.createdById, automatic: true, reason: "הזמנה חדשה" });
+  }
+
+  const customer = await db.customer.findUnique({ where: { id: input.customerId }, select: { firstName: true, lastName: true, ownerId: true } });
+  if (customer) {
+    await notify({
+      userId: customer.ownerId,
+      type: "NEW_ORDER",
+      title: `הזמנה חדשה #${order.number}: ${customerName(customer)}`,
+      body: `${label} · ${input.participants} משתתפים · ₪${input.totalAmount.toLocaleString("he-IL")}${input.channel === "WEBSITE" ? " · באתר" : ""}`,
+      link: `/customers/${input.customerId}`,
+      customerId: input.customerId,
+      actorId: input.createdById,
+    });
   }
 
   const reg = AUTO_LISTS.tripRegistered(dep.tripId, dep.trip.internalName);

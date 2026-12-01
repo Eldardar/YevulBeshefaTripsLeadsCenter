@@ -10,6 +10,8 @@ import { logInteraction } from "./timeline";
 import { createTask } from "./tasks";
 import { addToAutoList, AUTO_LISTS } from "./lists";
 import { scheduleMessage, templateVars } from "./outbound";
+import { customerName, notify } from "./notifications";
+import { labelOf, LEAD_SOURCES } from "../constants";
 
 export async function findCustomerByContact(phone?: string | null, email?: string | null) {
   const pk = phoneKey(phone);
@@ -175,6 +177,15 @@ export async function intakeLead(input: LeadInput) {
       dueAt: nextWorkingTime(addMinutes(new Date(), 5), s),
       note: "ליד חדש - שיחת מיון",
       automatic: true,
+    });
+    await notify({
+      userId: inquiry.ownerId,
+      type: "NEW_LEAD",
+      title: `ליד חדש: ${customerName(customer)}`,
+      body: [labelOf(LEAD_SOURCES, input.source), trip?.internalName, input.sourceDetail, input.message].filter(Boolean).join(" · "),
+      link: `/customers/${customer.id}`,
+      customerId: customer.id,
+      actorId: input.authorId,
     });
 
     if (!input.silent && customer.mobile1 && !customer.blocked) {
