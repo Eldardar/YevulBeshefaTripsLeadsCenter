@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
 import { SITE_URL, pagePath, termPath, tripPath } from "@/lib/site/data";
 
-export const revalidate = 3600;
+// Rendered per request: the database is not reachable during the build (Railway private network)
+export const dynamic = "force-dynamic";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const url = (path: string, lastmod?: Date) =>
