@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-ancestors 'self' ${embedOrigins}` }] }];
   },
+  // The website keeps WordPress-style URLs that end with "/"; src/middleware.ts normalizes slashes per host
+  skipTrailingSlashRedirect: true,
+  images: { remotePatterns: [{ protocol: "https", hostname: "earth-tours.co.il" }] },
   experimental: {
     serverActions: { bodySizeLimit: "12mb" },
   },

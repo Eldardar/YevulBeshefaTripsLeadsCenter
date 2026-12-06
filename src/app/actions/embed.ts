@@ -1,35 +1,16 @@
 "use server";
 
-import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { phoneKey, emailKey } from "@/lib/phone";
 import { intakeLead } from "@/lib/services/leads";
 import { bool, fail, ok, str, type ActionState } from "@/lib/action";
-
-// Light abuse protection for the public website form: honeypot, minimum fill time, per-IP rate limit.
-const MIN_FILL_MS = 2000;
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_PER_WINDOW = 5;
-const hits = new Map<string, number[]>();
-
-function rateLimited(ip: string) {
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  recent.push(now);
-  hits.set(ip, recent);
-  if (hits.size > 5000) for (const [k, v] of hits) if (v.every((t) => now - t >= WINDOW_MS)) hits.delete(k);
-  return recent.length > MAX_PER_WINDOW;
-}
+import { clientIp, looksLikeBot, rateLimited } from "@/lib/rate-limit";
 
 export async function submitWebsiteLead(_: ActionState, fd: FormData): Promise<ActionState> {
   const thanks = "תודה! פרטיך התקבלו ונחזור אליך בהקדם";
   // Bots fill the hidden field or submit instantly: pretend success, store nothing
-  if (str(fd, "website")) return ok(thanks);
-  const startedAt = Number(str(fd, "t") ?? 0);
-  if (!startedAt || Date.now() - startedAt < MIN_FILL_MS) return ok(thanks);
-
-  const h = await headers();
-  const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+  if (looksLikeBot(fd)) return ok(thanks);
+  const ip = await clientIp();
   if (rateLimited(ip)) return fail("נשלחו יותר מדי פניות, נסו שוב מאוחר יותר");
 
   const firstName = str(fd, "firstName");

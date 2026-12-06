@@ -430,6 +430,110 @@ model Trip {
   createdAt   DateTime @default(now())
   departures  Departure[]
   inquiries   Inquiry[]
+
+  // ---- Public website (earth-tours.co.il) ----
+  // URL: /trip/{slug}/ ; null = not on the website
+  slug        String?  @unique
+  published   Boolean  @default(false)
+  siteOrder   Int      @default(0)
+  // Card (listings): title/subtitle are rich text, days shown as "N ימים"
+  cardTitle   String?
+  cardText    String?
+  cardImage   String?
+  days        Int?
+  // Every trip-page section (banner, highlights, plan, characteristics, …) – see src/lib/site/types.ts
+  content     Json?
+  seoTitle    String?
+  seoDescription String?
+  ogImage     String?
+  updatedAt   DateTime @default(now()) @updatedAt
+  terms       SiteTerm[]
+  testimonials Testimonial[]
+}
+
+// Website taxonomies: trip_type, trip_destination, trip_degree_effort, trip_time, trip_day, trip_tag (guides), lodging_tag
+model SiteTerm {
+  id          String  @id @default(cuid())
+  taxonomy    String
+  slug        String
+  name        String
+  sortOrder   Int     @default(0)
+  // Optional category-page content (banner image, intro text)
+  image       String?
+  description String?
+  seoTitle    String?
+  seoDescription String?
+  trips       Trip[]
+
+  @@unique([taxonomy, slug])
+}
+
+model Testimonial {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  // Short quote shown in sliders
+  quote       String?
+  // Full testimonial (rich text)
+  content     String?
+  image       String?
+  tripId      String?
+  trip        Trip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  // Shown on the card; empty = taken from the linked trip
+  tripName    String?
+  guide       String?
+  // Destination / trip-type labels
+  tags        String[] @default([])
+  showOnHome  Boolean  @default(false)
+  published   Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+// Pages, articles (posts), landing pages and thank-you pages
+model SitePage {
+  id          String   @id @default(cuid())
+  // PAGE (/slug/), POST (/slug/, listed under articles), LANDING (/landing-page/slug/), THANKYOU (/slug/)
+  kind        String   @default("PAGE")
+  // PAGE template: DEFAULT, HOME, CONTACT, SCHEDULE, TESTIMONIALS, ARTICLES, THANKYOU
+  template    String   @default("DEFAULT")
+  slug        String
+  title       String
+  excerpt     String?
+  image       String?
+  // Rich text body
+  body        String?
+  // Template-specific fields
+  data        Json?
+  published   Boolean  @default(true)
+  publishedAt DateTime @default(now())
+  seoTitle    String?
+  seoDescription String?
+  ogImage     String?
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@unique([kind, slug])
+}
+
+// Images uploaded in the website admin, served from /media/{id}/{fileName}
+model SiteMedia {
+  id        String   @id @default(cuid())
+  fileName  String
+  mimeType  String
+  size      Int
+  data      Bytes
+  alt       String?
+  // Original URL when imported (WordPress uploads) – lets the import run again without duplicates
+  sourceUrl String?  @unique
+  createdAt DateTime @default(now())
+}
+
+// 301 redirects for old URLs (from → to)
+model SiteRedirect {
+  id        String   @id @default(cuid())
+  from      String   @unique
+  to        String
+  createdAt DateTime @default(now())
 }
 
 model Departure {
@@ -445,6 +549,18 @@ model Departure {
   externalId  String?   @unique
   createdAt   DateTime  @default(now())
   orders      Order[]
+
+  // ---- Public website departures table ----
+  showOnSite  Boolean   @default(true)
+  guideName   String?
+  guideNote   String?
+  singleSupplement Int?
+  // ₪ / $ / €
+  currency    String    @default("₪")
+  // Status text shown on the site ("ההרשמה החלה", "מקומות אחרונים"…); empty = from status
+  siteStatus  String?
+  // Registration link; empty = the lead form (checkout comes in a later phase)
+  registerUrl String?
 
   @@index([startDate])
 }

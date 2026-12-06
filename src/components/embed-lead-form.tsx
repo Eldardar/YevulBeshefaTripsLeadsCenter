@@ -39,7 +39,7 @@ export function EmbedLeadForm({ trip, page, showEmail, accent, text }: Props) {
       <input type="hidden" name="page" value={page ?? ""} />
       <input type="hidden" name="t" value={startedAt} />
       {/* Honeypot: hidden from people, filled by bots */}
-      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="sr-only" />
 
       <div className="grid grid-cols-2 gap-2.5 max-[380px]:grid-cols-1">
         <input name="firstName" required autoComplete="given-name" placeholder="שם פרטי" aria-label="שם פרטי" className={field} />

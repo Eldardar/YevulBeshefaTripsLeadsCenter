@@ -1,0 +1,38 @@
+/* Additions for the TypeScript rebuild of the Sini theme (behaviour the old jQuery plugins provided). */
+
+/* Form result messages (Contact Form 7 look) */
+.site-form-msg { margin: 12px 0 0; padding: 8px 12px; border-radius: 6px; font-size: 15px; text-align: center; }
+.site-form-msg.ok { background: #e7f7ea; color: #1d6b2c; border: 1px solid #9fd8aa; }
+.site-form-msg.err { background: #fdecec; color: #a12020; border: 1px solid #f1a9a9; }
+.trip-register .site-form-msg, .ragistation_popup .site-form-msg, .trip_contect .site-form-msg { background: rgba(255,255,255,.92); }
+
+/* Custom select (script.js turned <select> into this markup) */
+.custom-select select.hide-select { display: none; }
+
+/* "טיולים נוספים" carousel (owl.carousel replacement) */
+.following_trips .related-carousel { position: relative; }
+.following_trips .related-track { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -ms-overflow-style: none; }
+.following_trips .related-track::-webkit-scrollbar { display: none; }
+.following_trips .related-track > .col-4 { flex: 0 0 33.3333%; max-width: 33.3333%; scroll-snap-align: start; }
+.following_trips .related-carousel .owl-nav > div { cursor: pointer; z-index: 2; }
+@media (max-width: 1279px) {
+  .following_trips .related-track > .col-4 { flex: 0 0 50%; max-width: 50%; padding: 0 7px; }
+}
+@media (max-width: 767px) {
+  .following_trips .related-track > .col-4 { flex: 0 0 78%; max-width: 78%; }
+}
+
+/* Testimonials slider (Swiper replacement, RTL) */
+.traveltell-slider { overflow: hidden; position: relative; }
+.traveltell-slider .swiper-wrapper { display: flex; }
+.traveltell-slider .swiper-slide { flex-shrink: 0; }
+.traveltell-slider .swiper-pagination-bullet { cursor: pointer; }
+
+/* Plan blocks: title/text wrappers keep the original flow */
+.top_plane_section .plan-title { display: contents; }
+.degree-wrap-inner .degree-item { display: contents; }
+.the_eternal_freedom .highlights-content { display: contents; }
+.top_plane_section .tab_content-mobile { display: none; }
+@media (max-width: 767px) {
+  .single-product .top_plane_section .tab_content-mobile { display: block; }
+}
