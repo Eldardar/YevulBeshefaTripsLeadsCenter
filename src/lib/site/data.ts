@@ -162,7 +162,7 @@ export async function articles(opts: { q?: string; take?: number } = {}) {
 }
 
 // Absolute URL of the public site (canonical links, sitemap, share links)
-export const SITE_URL = (process.env.SITE_URL ?? (process.env.NODE_ENV === "production" ? "https://earth-tours.co.il" : "http://site.localhost:3000")).replace(/\/$/, "");
+export const SITE_URL = (process.env.SITE_URL ?? (process.env.NODE_ENV === "production" ? "https://earth-tours.co.il" : "http://localhost:3000")).replace(/\/$/, "");
 
 export const tripPath = (slug: string) => `/trip/${slug}/`;
 export const termPath = (taxonomy: string, slug: string) => `/${taxonomy}/${slug}/`;

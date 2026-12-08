@@ -5,7 +5,7 @@ import { renderTemplate } from "../templates";
 import { getSettings } from "../settings";
 import { formatPhone, whatsappLink } from "../phone";
 import { logInteraction } from "./timeline";
-import { SERVICE_WINDOW_MS } from "../messaging/whatsapp-cloud";
+import { SERVICE_WINDOW_MS } from "../messaging/whatsapp-common";
 
 /** Last time the customer wrote to us on WhatsApp (opens Meta's 24h free-form window). */
 export async function lastWhatsappInbound(customerId: string) {
@@ -112,7 +112,7 @@ export async function deliverMessage(id: string) {
 
   const provider = getProvider(msg.channel);
   const template = (msg.waTemplate as WaTemplateRef | null) ?? null;
-  if (provider.name === "whatsapp-cloud" && !template && !(await whatsappWindowOpen(c.id))) {
+  if (msg.channel === "WHATSAPP" && provider.name !== "sandbox" && !template && !(await whatsappWindowOpen(c.id))) {
     return fail("עברו יותר מ-24 שעות מההודעה האחרונה של הלקוח בווצאפ – ניתן לשלוח רק תבנית מאושרת");
   }
   const res = await provider.send({
@@ -122,6 +122,7 @@ export async function deliverMessage(id: string) {
     body: msg.body,
     mediaUrl: msg.mediaUrl,
     template,
+    ref: msg.id,
   });
   if (!res.ok) return fail(res.error);
 
@@ -139,7 +140,7 @@ export async function deliverMessage(id: string) {
       outboundId: msg.id,
       provider: provider.name,
       purpose: msg.purpose,
-      ...(externalId && msg.channel === "WHATSAPP" ? { waStatus: "sent" } : {}),
+      ...(externalId && msg.channel === "WHATSAPP" ? { waStatus: provider.name === "ycloud" ? "accepted" : "sent" } : {}),
       ...(template ? { waTemplate: template.name } : {}),
       ...(msg.mediaUrl ? { mediaUrl: msg.mediaUrl } : {}),
     },

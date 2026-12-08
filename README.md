@@ -61,7 +61,6 @@ npm run dev
    | `WEBHOOK_API_KEY` | מחרוזת אקראית – המפתח שהאתר / Make / המרכזיה שולחים |
    | `CRON_SECRET` | מחרוזת אקראית (רק אם משתמשים בקרון חיצוני) |
    | `APP_URL` | כתובת ה-CRM: `https://crm.earth-tours.co.il` |
-   | `SITE_HOSTS` | הדומיינים של האתר הציבורי: `earth-tours.co.il,www.earth-tours.co.il` |
    | `SITE_URL` | הכתובת הקנונית של האתר: `https://earth-tours.co.il` (www מופנה אליה) |
    | `SEED_ADMIN_EMAIL` | (אופציונלי) מייל המנהל הראשון |
    | `SEED_PASSWORD` | (אופציונלי) סיסמת המנהל הראשון. אם לא מוגדר – נוצרת סיסמה אקראית ומודפסת פעם אחת בלוג הפריסה |
@@ -72,12 +71,12 @@ npm run dev
 
 ### דומיינים: אתר + CRM על אותו שירות
 
-אותה אפליקציה מגישה שני דברים לפי הדומיין (`src/middleware.ts`):
+אותה אפליקציה מגישה שני דברים לפי הדומיין (`src/middleware.ts`): כל דומיין שמתחיל ב-`crm.` הוא ה-CRM, והדומיין הראשי (ו-`www.`) הוא האתר.
 
 | דומיין | מה מוצג |
 |---|---|
 | `earth-tours.co.il`, `www.earth-tours.co.il` | האתר הציבורי (www מופנה ב-301 לכתובת בלי www) |
-| `crm.earth-tours.co.il` (וכל דומיין אחר, כולל `*.up.railway.app`) | ה-CRM – כניסה, ניהול, ניהול האתר, Webhooks |
+| `crm.earth-tours.co.il` (וגם הדומיינים של Railway, `*.railway.app`) | ה-CRM – כניסה, ניהול, ניהול האתר, Webhooks |
 
 הגדרה:
 1. בשירות ב-Railway → **Settings → Networking → Custom Domain**: מוסיפים `crm.earth-tours.co.il`, ובזמן המעבר מוורדפרס גם `earth-tours.co.il` ו-`www.earth-tours.co.il`.
@@ -85,6 +84,8 @@ npm run dev
 3. `crm.` אפשר לחבר כבר עכשיו – זה לא משפיע על אתר הוורדפרס. הפניית הדומיין הראשי היא רגע המעבר בפועל, ועושים אותה רק אחרי ייבוא התוכן.
 
 על ה-CRM: עוגיית ההתחברות שייכת רק ל-`crm.` (לא נשלחת לאתר), כל התשובות מסומנות `noindex` ו-`robots.txt` חוסם סריקה. על האתר: `/api/*` וכל עמודי ה-CRM מחזירים 404, ולכן Webhooks (ווקומרס, ווטסאפ, טפסים) מוגדרים תמיד מול `https://crm.earth-tours.co.il/api/...`.
+
+מקומית: האתר ב-`http://localhost:3000` וה-CRM ב-`http://crm.localhost:3000`. אם צריך דומיין נוסף ל-CRM – `CRM_HOSTS`.
 
 הערות:
 - המתזמן (שליחת הודעות מתוזמנות וסדרות) רץ בתוך השרת כל 60 שניות, ולכן השירות מוגדר ל-**replica אחת**. אם רוצים כמה replicas – להגדיר `SCHEDULER_ENABLED=false` ולהוסיף Cron Service ב-Railway שקורא כל דקה ל-`POST /api/cron` עם הכותרת `x-cron-secret`.

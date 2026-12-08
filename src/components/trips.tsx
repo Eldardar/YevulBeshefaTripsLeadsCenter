@@ -26,3 +26,5 @@ export function TripFields({ trip }: { trip?: { id: string; internalName: string
     </>
   );
 }
+
+export { DepartureFields, TripTermsFields, type DepartureForForm } from "./trip-dates";

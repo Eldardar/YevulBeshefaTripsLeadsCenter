@@ -15,7 +15,7 @@ import { setInquiryStatus, logCall } from "@/lib/services/status";
 import { createTask } from "@/lib/services/tasks";
 import { customerName, notify } from "@/lib/services/notifications";
 import { scheduleMessage, renderForCustomer } from "@/lib/services/outbound";
-import { listTemplates, renderWaTemplate } from "@/lib/messaging/whatsapp-cloud";
+import { listTemplates, renderWaTemplate } from "@/lib/messaging/whatsapp";
 import { addToList, removeFromList } from "@/lib/services/lists";
 import { customerWhere, parseFilters } from "@/lib/queries/customers";
 

@@ -1,6 +1,9 @@
 // Shapes of the website content stored as JSON (Trip.content, SitePage.data, Setting "site").
 // They mirror the ACF field groups of the old WordPress theme ("Sini") so pages render the same way.
 
+// Always linked from the footer menu (appended there if the saved menu lacks it).
+export const PRIVACY_URL = "/privacy/";
+
 export type Link = { title: string; url: string; newTab?: boolean };
 
 // Dark overlay on top of a background image (ACF "Choose A Shade")
@@ -179,6 +182,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
       { title: "ממליצים עלינו", url: "/ממליצים-עלינו/" },
       { title: "תקנון אתר", url: "/תקנון-האתר-תנאי-שימוש-באתר/" },
       { title: "תנאי הרשמה ורכישה באתר", url: "/תנאי-הרשמה-ורכישה-באתר/" },
+      { title: "מדיניות פרטיות", url: PRIVACY_URL },
       { title: "צרו קשר", url: "/צור-קשר/" },
     ],
     menu2Heading: "הטיולים שלנו",

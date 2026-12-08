@@ -1,13 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { verifySignature, verifyToken, describeError } from "@/lib/messaging/whatsapp-cloud";
+import { verifySignature, verifyToken } from "@/lib/messaging/whatsapp-cloud";
+import { contentOf, describeError } from "@/lib/messaging/whatsapp-common";
 import { receiveInbound } from "@/lib/services/inbound";
 import { logInteraction } from "@/lib/services/timeline";
 import { findCustomerByContact } from "@/lib/services/leads";
 import { customerName, notify } from "@/lib/services/notifications";
 
 /**
+ * DEPRECATED – replaced by /api/webhooks/ycloud. Kept only while the Meta Cloud API is the rollback path.
  * WhatsApp Business Platform (Cloud API) webhook – configured in the Meta app dashboard.
  * GET  = subscription handshake (hub.verify_token must equal WHATSAPP_VERIFY_TOKEN)
  * POST = signed events (X-Hub-Signature-256 with WHATSAPP_APP_SECRET):
@@ -55,42 +57,6 @@ type WaValue = {
   message_echoes?: WaMessage[];
   history?: { threads?: { id: string; messages?: WaMessage[] }[] }[];
 };
-
-const MEDIA_LABEL: Record<string, string> = { image: "📷 תמונה", video: "🎬 סרטון", audio: "🎤 הודעה קולית", voice: "🎤 הודעה קולית", document: "📎 קובץ", sticker: "מדבקה" };
-
-/** Text for the chat bubble + meta describing attached media. */
-function contentOf(m: WaMessage): { body: string; meta: Record<string, unknown> } | null {
-  const meta: Record<string, unknown> = { waType: m.type };
-  if (m.context?.id) meta.replyTo = m.context.id;
-  switch (m.type) {
-    case "text":
-      return { body: m.text?.body ?? "", meta };
-    case "image":
-    case "video":
-    case "audio":
-    case "voice":
-    case "document":
-    case "sticker": {
-      const media = m[m.type as "image"] as (WaMedia & { filename?: string }) | undefined;
-      if (media) meta.waMedia = { id: media.id, mime: media.mime_type ?? null, kind: m.type, filename: media.filename ?? null };
-      return { body: media?.caption ?? (m.type === "document" && media?.filename ? `📎 ${media.filename}` : MEDIA_LABEL[m.type]), meta };
-    }
-    case "location": {
-      const l = m.location;
-      return { body: `📍 ${[l?.name, l?.address].filter(Boolean).join(" – ") || "מיקום"} (${l?.latitude}, ${l?.longitude})`, meta };
-    }
-    case "contacts":
-      return { body: `👤 ${(m.contacts ?? []).map((c) => [c.name?.formatted_name, c.phones?.[0]?.phone].filter(Boolean).join(" ")).join(", ")}`, meta };
-    case "button":
-      return { body: m.button?.text ?? "", meta };
-    case "interactive":
-      return { body: m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? "", meta };
-    case "reaction":
-      return null; // reactions aren't worth a timeline entry
-    default:
-      return { body: "הודעה מסוג שאינו נתמך במערכת – יש לפתוח בווצאפ", meta };
-  }
-}
 
 const at = (ts: string) => (ts ? new Date(Number(ts) * 1000) : new Date());
 const STATUS_RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 };

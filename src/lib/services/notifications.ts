@@ -75,7 +75,7 @@ export function customerName(c: { firstName: string; lastName: string }) {
 
 // ───────────────────────── Email delivery ─────────────────────────
 
-const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+const appUrl = () => (process.env.APP_URL ?? "http://crm.localhost:3000").replace(/\/$/, "");
 const absLink = (link: string | null) => (link ? `${appUrl()}${link.startsWith("/") ? link : `/${link}`}` : null);
 
 function instantEmail(n: Notification, s: Settings) {

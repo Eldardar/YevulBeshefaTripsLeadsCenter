@@ -6,8 +6,8 @@ import { formatDate } from "@/lib/time";
 import { departureStats } from "@/lib/queries/trips";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { ModalForm } from "@/components/client";
-import { saveTrip } from "@/app/actions/orders";
-import { TripFields, depStatusColor } from "@/components/trips";
+import { saveDeparture, saveTrip } from "@/app/actions/orders";
+import { DepartureFields, TripFields, depStatusColor } from "@/components/trips";
 
 export const metadata = { title: "טיולים ומוצרים" };
 
@@ -54,7 +54,14 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
                   {!t.active && <Badge color="red">לא פעיל</Badge>}
                 </span>
               }
-              actions={<Link href={`/customers?interestTrip=${t.id}&active=yes`} className="text-xs link">{interestCount.get(t.id) ?? 0} מתעניינים פעילים</Link>}
+              actions={
+                <span className="flex items-center gap-3">
+                  <Link href={`/customers?interestTrip=${t.id}&active=yes`} className="text-xs link">{interestCount.get(t.id) ?? 0} מתעניינים פעילים</Link>
+                  {user.role === "ADMIN" && (
+                    <ModalForm trigger="+ תאריך חדש" triggerClass="btn-secondary btn-sm" title="תאריך יציאה חדש" action={saveDeparture} wide><DepartureFields tripId={t.id} /></ModalForm>
+                  )}
+                </span>
+              }
               bodyClass="p-0"
             >
               {tDeps.length === 0 ? (
@@ -78,7 +85,14 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
                         </td>
                         <td className={d.free <= 3 ? "font-semibold text-red-600" : ""}>{d.free}</td>
                         <td><Badge color={depStatusColor(d.status)}>{labelOf(DEPARTURE_STATUSES, d.status)}</Badge></td>
-                        <td><Link href={`/orders?departure=${d.id}`} className="text-xs link">דוח נרשמים</Link></td>
+                        <td>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {user.role === "ADMIN" && d.status !== "COMPLETED" && (
+                              <ModalForm trigger="עריכה" triggerClass="btn-ghost btn-sm" title="עריכת תאריך" action={saveDeparture} wide><DepartureFields tripId={t.id} dep={d} /></ModalForm>
+                            )}
+                            <Link href={`/orders?departure=${d.id}`} className="text-xs link">דוח נרשמים</Link>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

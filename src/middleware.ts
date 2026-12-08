@@ -2,20 +2,20 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC = ["/login", "/embed", "/api/webhooks", "/api/cron", "/api/health", "/media/"];
 
-// One deployment, two front doors:
-//   earth-tours.co.il (+ www)  → the public website
-//   crm.earth-tours.co.il      → the CRM (and any other host, e.g. the Railway *.up.railway.app domain
-//                                 used by the health check)
-// Locally: http://site.localhost:3000 is the website, http://localhost:3000 / http://crm.localhost:3000 the CRM.
-const SITE_HOSTS = (process.env.SITE_HOSTS ?? "earth-tours.co.il,www.earth-tours.co.il,site.localhost")
+// One deployment, two front doors, decided by the host:
+//   crm.<domain>          → the CRM (crm.earth-tours.co.il; locally http://crm.localhost:3000)
+//   <domain>, www.<domain> → the public website (earth-tours.co.il; locally http://localhost:3000)
+// Railway's own hosts (*.up.railway.app, the health check's healthcheck.railway.app) also get the CRM.
+// CRM_HOSTS can add more CRM hosts (comma-separated).
+const CRM_HOSTS = (process.env.CRM_HOSTS ?? "")
   .split(",")
   .map((h) => h.trim().toLowerCase())
   .filter(Boolean);
 
 const hostOf = (req: NextRequest) => (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(":")[0].toLowerCase();
 
-function isSiteHost(req: NextRequest) {
-  return SITE_HOSTS.includes(hostOf(req));
+function isCrmHost(host: string) {
+  return host.startsWith("crm.") || host.endsWith(".railway.app") || CRM_HOSTS.includes(host);
 }
 
 // Canonical website origin (www.earth-tours.co.il → earth-tours.co.il, like the WordPress site)
@@ -28,7 +28,7 @@ const SITE_ORIGIN = (() => {
 })();
 
 // Public files the site serves from /public or app routes as-is
-const SITE_PASSTHROUGH = /^\/(site\/(css|fonts|images|js)\/|media\/|_next\/|favicon\.ico|robots\.txt|sitemap\.xml|api\/site\/)/;
+const SITE_PASSTHROUGH = /^\/(site\/(css|fonts|images|js)\/|media\/|_next\/|favicon\.ico|robots\.txt|sitemap\.xml|api\/site\/|api\/health$)/;
 
 function site(req: NextRequest) {
   const url = req.nextUrl.clone();
@@ -87,7 +87,7 @@ function crmRoute(req: NextRequest) {
 }
 
 export function middleware(req: NextRequest) {
-  return isSiteHost(req) ? site(req) : crm(req);
+  return isCrmHost(hostOf(req)) ? crm(req) : site(req);
 }
 
 export const config = {

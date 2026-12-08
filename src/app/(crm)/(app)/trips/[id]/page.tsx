@@ -3,28 +3,12 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { DEPARTURE_STATUSES, DESTINATIONS, EFFORT_LEVELS, TRIP_TYPES, labelOf } from "@/lib/constants";
-import { formatDate, toDateInput } from "@/lib/time";
+import { formatDate } from "@/lib/time";
 import { departureStats } from "@/lib/queries/trips";
-import { Badge, Card, Field, PageHeader, Select, Stat } from "@/components/ui";
+import { Badge, Card, PageHeader, Stat } from "@/components/ui";
 import { ActionButton, ModalForm } from "@/components/client";
 import { completeDepartureAction, saveDeparture, saveTrip } from "@/app/actions/orders";
-import { TripFields, depStatusColor } from "@/components/trips";
-
-function DepartureFields({ tripId, dep }: { tripId: string; dep?: { id: string; startDate: Date; endDate: Date | null; capacity: number; price: number; status: string } }) {
-  return (
-    <>
-      <input type="hidden" name="tripId" value={tripId} />
-      {dep && <input type="hidden" name="id" value={dep.id} />}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="תאריך יציאה *"><input type="date" name="startDate" defaultValue={toDateInput(dep?.startDate)} className="input" required /></Field>
-        <Field label="תאריך חזרה"><input type="date" name="endDate" defaultValue={toDateInput(dep?.endDate)} className="input" /></Field>
-        <Field label="מספר מקומות"><input type="number" name="capacity" defaultValue={dep?.capacity ?? 20} className="input" /></Field>
-        <Field label="מחיר למשתתף (₪)"><input name="price" defaultValue={dep?.price ?? 0} className="input" inputMode="numeric" /></Field>
-        {dep && <Field label="סטטוס"><Select name="status" options={DEPARTURE_STATUSES.filter((s) => s.key !== "COMPLETED" && s.key !== "SOLD_OUT")} defaultValue={dep.status === "SOLD_OUT" ? "OPEN" : dep.status} /></Field>}
-      </div>
-    </>
-  );
-}
+import { DepartureFields, TripFields, TripTermsFields, depStatusColor } from "@/components/trips";
 
 export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -46,8 +30,8 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
         actions={
           isAdmin && (
             <>
-              <ModalForm trigger="עריכת טיול" title="עריכת טיול" action={saveTrip}><TripFields trip={trip} /></ModalForm>
-              <ModalForm trigger="+ תאריך חדש" triggerClass="btn-primary" title="תאריך יציאה חדש (מוצר חדש)" action={saveDeparture}><DepartureFields tripId={trip.id} /></ModalForm>
+              <ModalForm trigger="עריכת טיול" title="עריכת טיול" action={saveTrip} wide><TripFields trip={trip} /><TripTermsFields terms={trip.checkoutTerms} /></ModalForm>
+              <ModalForm trigger="+ תאריך חדש" triggerClass="btn-primary" title="תאריך יציאה חדש (מוצר חדש)" action={saveDeparture} wide><DepartureFields tripId={trip.id} /></ModalForm>
             </>
           )
         }
@@ -75,7 +59,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                   <Link href={`/orders?departure=${d.id}`} className="btn-ghost btn-sm">נרשמים</Link>
                   {isAdmin && d.status !== "COMPLETED" && (
                     <>
-                      <ModalForm trigger="עריכה" triggerClass="btn-ghost btn-sm" title="עריכת תאריך" action={saveDeparture}><DepartureFields tripId={trip.id} dep={d} /></ModalForm>
+                      <ModalForm trigger="עריכה" triggerClass="btn-ghost btn-sm" title="עריכת תאריך" action={saveDeparture} wide><DepartureFields tripId={trip.id} dep={d} /></ModalForm>
                       {d.startDate < new Date() && d.status !== "CANCELED" && (
                         <ActionButton action={completeDepartureAction} fields={{ departureId: d.id }} confirm="לסמן את הטיול כהסתיים? כל הנרשמים יעברו לסטטוס 'חזר מטיול' ויצטרפו לרשימת המטיילים שחזרו.">סיום טיול</ActionButton>
                       )}

@@ -621,6 +621,12 @@ export function Panel({ title, children, hint }: { title: string; children: Reac
   );
 }
 
+// Fields that only apply while a switch is on (like ACF conditional logic)
+export function ShowIf({ path, children }: { path: string | Path; children: ReactNode }) {
+  const { get } = useDoc();
+  return get(toPath(path)) ? <>{children}</> : null;
+}
+
 // JSON sub-document inside a regular form (posted as one hidden field)
 export function DocState({ name, initial, children }: { name: string; initial: Doc; children: ReactNode }) {
   const [doc, setDoc] = useState<Doc>(initial);

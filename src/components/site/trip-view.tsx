@@ -242,7 +242,7 @@ export async function TripView({ trip }: { trip: TripPageData }) {
                     <td data-title="סטטוס טיול">{departureLabel(d)}</td>
                     <td data-title="הרשמה">
                       {d.status !== "SOLD_OUT" && (
-                        <a href={d.registerUrl || "#trip_lead"}>
+                        <a href={d.registerUrl || `/checkout/?d=${d.id}`}>
                           {" "}הירשמו עכשיו{" "}
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src="/site/images/arrow_left.png" alt="" />

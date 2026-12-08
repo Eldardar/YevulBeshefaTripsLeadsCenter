@@ -7,6 +7,8 @@ on 2026-12-01. Keep this file in sync if the theme is edited again.
 - Original: `functions.php.original`
 - Appended: `crm-integration.php` (CRM settings page + Contact Form 7 → CRM lead forwarding)
 - Settings: wp-admin → הגדרות → CRM (`options-general.php?page=earth-crm`): CRM address, `WEBHOOK_API_KEY`, form IDs to forward
+- Appended: `facebook-domain-verification.php` (prints Meta's `facebook-domain-verification` meta tag in `<head>` via
+  `wp_head`, for domain verification in Meta Business Manager). Keep it after verifying: Meta re-checks it.
 
 ## woocommerce/content-single-trip.php
 Departure-dates table crashed the whole trip page ("critical error") when a product had a date row with an empty

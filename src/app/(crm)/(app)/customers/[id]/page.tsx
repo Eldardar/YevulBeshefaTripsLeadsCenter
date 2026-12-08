@@ -7,22 +7,23 @@ import {
   LEAD_SOURCES, ORDER_CHANNELS, ORDER_STATUSES, REQUIRED_DOCUMENTS, SEA_ACTIVITIES, STAGES, STATUSES, TRIP_TYPES, labelOf,
 } from "@/lib/constants";
 import { formatDate, formatDateTime, toDateInput, addDays } from "@/lib/time";
-import { formatPhone, telLink } from "@/lib/phone";
+import { formatPhone, telLink, whatsappLink } from "@/lib/phone";
 import { ageFromBirthYear } from "@/lib/age";
 import { Badge, Card, CheckGroup, Empty, Field, Select, TabLinks } from "@/components/ui";
-import { ActionButton, ActionForm, AutoSubmitSelect, Modal, ModalForm, SubmitButton } from "@/components/client";
+import { ActionButton, ActionForm, AutoSubmitSelect, CopyButton, Modal, ModalForm, SubmitButton } from "@/components/client";
 import { StatusBadge, FreshnessBadge } from "@/components/status";
 import { Timeline, ChatPane } from "@/components/customer/timeline";
 import { MessageComposer, NoteForm, type NoteOption, type TemplateOption } from "@/components/customer/forms";
 import { TaskRow } from "@/components/tasks";
-import { ChatScroll, WaCollapse, WaPanelProvider, WaTemplateSender, WaToggle } from "@/components/customer/whatsapp";
-import { listTemplates, SERVICE_WINDOW_MS, whatsappCloudEnabled } from "@/lib/messaging/whatsapp-cloud";
+import { ChatScroll, WaCollapse, WaPanelProvider, WaTemplateSender } from "@/components/customer/whatsapp";
+import { listTemplates, SERVICE_WINDOW_MS, whatsappEnabled } from "@/lib/messaging/whatsapp";
 import { Icon } from "@/components/icons";
 import {
   addCustomerToList, addNote, cancelOutbound, changeStatus, createTaskAction, deleteCustomer, linkCustomer, logCallAction, logInbound,
   openInquiry, reassign, removeCustomerFromList, sendMessageAction, sendWhatsappTemplateAction, unlinkCustomer, updateConsent, updateContact, updateInquiryFields, updateProfile,
 } from "@/app/actions/customers";
-import { createOrderAction, deleteDocument, updateOrderAction, uploadDocument } from "@/app/actions/orders";
+import { createOrderAction, createPaymentLinkAction, deleteDocument, updateOrderAction, uploadDocument } from "@/app/actions/orders";
+import { icreditEnabled } from "@/lib/payments/icredit";
 
 function folderPaths(folders: { id: string; name: string; parentId: string | null }[]) {
   const byId = new Map(folders.map((f) => [f.id, f]));
@@ -39,6 +40,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const { id } = await params;
   const sp = await searchParams;
   const tab = sp.tab ?? "overview";
+  const payEnabled = icreditEnabled();
 
   const customer = await db.customer.findUnique({
     where: { id },
@@ -52,6 +54,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         include: {
           departure: { include: { trip: true } },
           documents: { select: { id: true, kind: true, fileName: true, size: true, createdAt: true } },
+          payments: { orderBy: { createdAt: "desc" } },
         },
       },
       listMembers: { include: { list: true }, orderBy: { addedAt: "desc" } },
@@ -90,20 +93,21 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const countType = (t: string) => customer.interactions.filter((i) => i.type === t).length;
   const statusOptions = STATUSES.map((s) => ({ key: s.key, label: s.label, group: STAGES.find((x) => x.key === s.stage)!.label }));
   // WhatsApp: Meta only allows free-form messages within 24h of the customer's last message
-  const waCloud = whatsappCloudEnabled();
+  const waCloud = whatsappEnabled();
   const lastWaIn = customer.interactions.find((i) => i.type === "WHATSAPP" && i.direction === "IN");
   const lastWaOut = customer.interactions.find((i) => i.type === "WHATSAPP" && i.direction === "OUT");
   const waWindowEndsAt = lastWaIn ? new Date(lastWaIn.createdAt.getTime() + SERVICE_WINDOW_MS) : null;
   const waWindowOpen = !waCloud || (!!waWindowEndsAt && waWindowEndsAt > new Date());
   const waUnread = customer.interactions.filter((i) => i.type === "WHATSAPP" && i.direction === "IN" && (!lastWaOut || i.createdAt > lastWaOut.createdAt)).length;
   const waTemplates = waCloud && !waWindowOpen ? await listTemplates() : null;
+  const waLink = whatsappLink(customer.mobile1 ?? customer.phoneKeys[0]);
   const whatsappConversation = (
     <>
       <ChatScroll className="max-h-[55vh] overflow-y-auto rounded-xl bg-[#efeae2]/50 p-3">
         <ChatPane items={customer.interactions} channel="WHATSAPP" />
       </ChatScroll>
       <div className="mt-3 border-t border-zinc-100 pt-3">
-        {!waCloud && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200">ווצאפ לא מחובר (מצב סנדבוקס) – הודעות נרשמות במערכת אך לא נשלחות. יש להגדיר את משתני WHATSAPP_* בשרת.</p>}
+        {!waCloud && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200">ווצאפ לא מחובר (מצב סנדבוקס) – הודעות נרשמות במערכת אך לא נשלחות. יש להגדיר את משתני YCLOUD_* בשרת.</p>}
         {waWindowOpen ? (
           <>
             {waCloud && waWindowEndsAt && <p className="mb-2 text-[11px] text-zinc-500">חלון השיחה פתוח עד {formatDateTime(waWindowEndsAt)}</p>}
@@ -129,6 +133,12 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             {waTemplates?.ok && waTemplates.templates.length === 0 && <p className="text-xs text-zinc-500">אין תבניות מאושרות בחשבון WhatsApp Business.</p>}
             {waTemplates?.ok && waTemplates.templates.length > 0 && (
               <WaTemplateSender action={sendWhatsappTemplateAction} customerId={customer.id} templates={waTemplates.templates} firstName={customer.firstName} />
+            )}
+            {waLink && (
+              <p className="text-xs text-zinc-500">
+                או לכתוב ללקוח ידנית מאפליקציית WhatsApp Business (ללא הגבלת 24 שעות, ההודעה תסונכרן לכאן):{" "}
+                <a href={waLink} target="_blank" rel="noreferrer" className="link">פתיחת שיחה בווצאפ</a>
+              </p>
             )}
           </div>
         )}
@@ -194,8 +204,12 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             <span className="text-sm text-zinc-500">אין פניות ללקוח</span>
           )}
           <div className="ms-auto flex flex-wrap gap-2">
-            {customer.mobile1 && (
-              <WaToggle unread={waUnread} />
+            {waLink && (
+              <a href={waLink} target="_blank" rel="noreferrer" className="btn-secondary" title="פתיחת השיחה עם הלקוח בווצאפ">
+                <Icon name="message" /> ווצאפ
+                {!!waUnread && <span className="rounded-full bg-emerald-600 px-1.5 text-[10px] leading-4 text-white">{waUnread}</span>}
+                <span className="text-xs">↗</span>
+              </a>
             )}
             <ModalForm trigger={<><Icon name="phone" /> תיעוד שיחה</>} triggerClass="btn-primary" title="תיעוד שיחה טלפונית" action={logCallAction} submitText="שמירת שיחה">
               <input type="hidden" name="inquiryId" value={current?.id ?? ""} />
@@ -558,6 +572,56 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                     </ActionForm>
                   </div>
                 </div>
+                {(o.payments.length > 0 || (payEnabled && o.status !== "CANCELED")) && (
+                  <div className="mt-4 border-t border-zinc-100 pt-3">
+                    <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                      תשלום באשראי
+                      {payEnabled && o.status !== "CANCELED" && (
+                        <span className="ms-auto">
+                          <ModalForm trigger="+ קישור תשלום" triggerClass="btn-secondary btn-sm" title={`קישור תשלום להזמנה #${o.number}`} action={createPaymentLinkAction} submitText="יצירת קישור">
+                            <input type="hidden" name="orderId" value={o.id} />
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <Field label={`סכום לחיוב (${o.departure.currency})`}><input name="amount" className="input" inputMode="numeric" required defaultValue={Math.max(o.totalAmount - o.paidAmount, 0) || ""} /></Field>
+                              <Field label="מקסימום תשלומים"><input type="number" name="maxPayments" className="input" min={1} max={36} defaultValue={1} /></Field>
+                            </div>
+                            <Field label="תיאור בעמוד התשלום ובחשבונית" hint="ריק = שם הטיול ומספר ההזמנה"><input name="description" className="input" maxLength={100} /></Field>
+                          </ModalForm>
+                        </span>
+                      )}
+                    </div>
+                    <ul className="space-y-1 text-sm">
+                      {o.payments.map((p) => {
+                        const wa = whatsappLink(customer.mobile1 ?? customer.mobile2);
+                        const msg = `שלום ${customer.firstName}, לתשלום עבור ${p.description} (${o.departure.currency}${p.amount.toLocaleString("he-IL")}): ${p.url}`;
+                        return (
+                          <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-md bg-zinc-50 px-2 py-1">
+                            <Badge color={p.status === "PAID" ? "emerald" : "amber"}>{p.status === "PAID" ? "שולם" : "ממתין לתשלום"}</Badge>
+                            <span className="font-medium">{o.departure.currency}{p.amount.toLocaleString("he-IL")}</span>
+                            {p.maxPayments > 1 && <span className="text-xs text-zinc-500">עד {p.maxPayments} תשלומים</span>}
+                            {p.status === "PAID" ? (
+                              <span className="text-xs text-zinc-500">
+                                {p.paidAt && formatDateTime(p.paidAt)}
+                                {p.cardLast4 && ` · ****${p.cardLast4}`}
+                                {p.numPayments && p.numPayments > 1 ? ` · ${p.numPayments} תשלומים` : ""}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-zinc-400">נוצר {formatDate(p.createdAt)}{p.lastError && <span className="text-red-600"> · ניסיון אחרון נכשל: {p.lastError}</span>}</span>
+                            )}
+                            <span className="ms-auto flex items-center gap-1">
+                              {p.documentUrl && <a href={p.documentUrl} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">קבלה{p.documentNum ? ` ${p.documentNum}` : ""}</a>}
+                              {p.status !== "PAID" && (
+                                <>
+                                  <CopyButton text={p.url} label="העתקת קישור" />
+                                  {wa && <a href={`${wa}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" className="btn-secondary btn-sm">וואטסאפ</a>}
+                                </>
+                              )}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
               </Card>
             );
           })}

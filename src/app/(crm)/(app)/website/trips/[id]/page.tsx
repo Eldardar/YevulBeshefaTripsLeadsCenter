@@ -154,7 +154,7 @@ export default async function WebsiteTripPage({ params }: { params: Promise<{ id
                 </label>
                 <label className="block text-xs">
                   <span className="label">קישור הרשמה</span>
-                  <input name="registerUrl" defaultValue={d.registerUrl ?? ""} className="input py-1.5" dir="ltr" placeholder="ריק = טופס ליד" />
+                  <input name="registerUrl" defaultValue={d.registerUrl ?? ""} className="input py-1.5" dir="ltr" placeholder="ריק = טופס ההרשמה" />
                 </label>
                 <SubmitButton className="btn-secondary btn-sm">שמירה</SubmitButton>
               </ActionForm>

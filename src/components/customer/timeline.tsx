@@ -64,16 +64,17 @@ export function Timeline({ items }: { items: (Interaction & { author: User | nul
 }
 
 const TICKS: Record<string, { mark: string; cls: string; title: string }> = {
+  accepted: { mark: "🕓", cls: "text-zinc-400", title: "בתור לשליחה" },
   sent: { mark: "✓", cls: "text-zinc-400", title: "נשלח" },
   delivered: { mark: "✓✓", cls: "text-zinc-400", title: "נמסר" },
   read: { mark: "✓✓", cls: "text-sky-500", title: "נקרא" },
   failed: { mark: "⚠", cls: "text-red-600", title: "לא נמסר" },
 };
 
-type WaMedia = { id: string; mime: string | null; kind: string; filename: string | null };
+type WaMedia = { id: string; mime: string | null; kind: string; filename: string | null; link?: string };
 
 function MediaPreview({ media }: { media: WaMedia }) {
-  const src = `/api/whatsapp/media/${media.id}`;
+  const src = `/api/whatsapp/media/${encodeURIComponent(media.id)}`;
   if (media.kind === "image" || media.kind === "sticker")
     return <a href={src} target="_blank" rel="noreferrer"><img src={src} alt="" loading="lazy" className="mb-1 max-h-60 rounded-lg" /></a>;
   if (media.kind === "video") return <video src={src} controls preload="none" className="mb-1 max-h-60 rounded-lg" />;

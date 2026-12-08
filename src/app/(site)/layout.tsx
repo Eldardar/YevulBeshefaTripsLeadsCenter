@@ -31,6 +31,7 @@ async function bodyClass() {
   if (path === "/" && search) return "rtl archive search search-results woocommerce woocommerce-page";
   if (path === "/") return "rtl home page page-template-home-page";
   if (seg[0] === "trip") return "rtl single single-product woocommerce woocommerce-page";
+  if (seg[0] === "checkout") return "rtl page woocommerce-checkout woocommerce-page";
   if (seg[0] && isTaxonomy(seg[0])) return `rtl archive tax-${seg[0]} woocommerce woocommerce-page`;
   return "rtl single single-page";
 }

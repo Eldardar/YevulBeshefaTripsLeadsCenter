@@ -16,17 +16,6 @@ export function WaPanelProvider({ initialOpen, children }: { initialOpen?: boole
   return <Ctx.Provider value={{ open, toggle: () => setOpen((v) => !v) }}>{children}</Ctx.Provider>;
 }
 
-export function WaToggle({ unread }: { unread?: number }) {
-  const ctx = useContext(Ctx)!;
-  return (
-    <button type="button" onClick={ctx.toggle} aria-expanded={ctx.open} aria-controls="wa-panel" className={ctx.open ? "btn-primary" : "btn-secondary"}>
-      <Icon name="message" /> ווצאפ
-      {!!unread && !ctx.open && <span className="rounded-full bg-emerald-600 px-1.5 text-[10px] leading-4 text-white">{unread}</span>}
-      <span className={`text-xs transition-transform ${ctx.open ? "rotate-180" : ""}`}>▾</span>
-    </button>
-  );
-}
-
 /** The collapsible itself. While open, re-fetches the conversation so new messages show up live. */
 export function WaCollapse({ children, refreshSeconds = 8 }: { children: ReactNode; refreshSeconds?: number }) {
   const ctx = useContext(Ctx)!;

@@ -1,4 +1,4 @@
-import type { SiteSettings } from "@/lib/site/types";
+import { PRIVACY_URL, type SiteSettings } from "@/lib/site/types";
 import { Html, bgStyle } from "./html";
 import { FooterContactForm, NewsletterForm } from "./forms";
 
@@ -6,6 +6,7 @@ const ext = (u: string) => (/^https?:\/\//.test(u) ? { target: "_blank", rel: "n
 
 export function SiteFooter({ s }: { s: SiteSettings }) {
   const f = s.footer;
+  const menu1 = f.menu1.some((m) => m.url === PRIVACY_URL) ? f.menu1 : [...f.menu1, { title: "מדיניות פרטיות", url: PRIVACY_URL }];
   return (
     <footer>
       <div className="footer-top" style={bgStyle(f.background)}>
@@ -44,7 +45,7 @@ export function SiteFooter({ s }: { s: SiteSettings }) {
             <div className="col-2 bottom-box menu-box">
               <h5>{f.menu1Heading}</h5>
               <ul className="menu">
-                {f.menu1.map((m, i) => (
+                {menu1.map((m, i) => (
                   <li key={i} className="menu-item"><a href={m.url}>{m.title}</a></li>
                 ))}
               </ul>

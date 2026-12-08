@@ -1,13 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth";
-import { fail, int, ok, str, type ActionState } from "@/lib/action";
+import { bool, fail, int, ok, str, type ActionState } from "@/lib/action";
+import { cleanHtml, safeUrl } from "@/lib/site/sanitize";
+import { parseAgreements, parseCheckout } from "@/lib/checkout";
 import { cancelOrder, completeDeparture, createOrder, syncDepartureStatus } from "@/lib/services/orders";
 import { logInteraction } from "@/lib/services/timeline";
 import { labelOf, DOCUMENT_KINDS } from "@/lib/constants";
 import { parseLocalInput } from "@/lib/time";
+import { createPaymentLink } from "@/lib/services/payments";
 
 const MAX_FILE = 10 * 1024 * 1024;
 
@@ -67,6 +71,23 @@ export async function updateOrderAction(_: ActionState, fd: FormData): Promise<A
   return ok("ההזמנה עודכנה");
 }
 
+export async function createPaymentLinkAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const orderId = str(fd, "orderId")!;
+  const amount = int(fd, "amount");
+  if (!amount || amount <= 0) return fail("יש להזין סכום לחיוב");
+  const maxPayments = Math.min(Math.max(int(fd, "maxPayments") ?? 1, 1), 36);
+  let customerId: string;
+  try {
+    const link = await createPaymentLink({ orderId, amount, maxPayments, description: str(fd, "description"), createdById: user.id });
+    customerId = (await db.order.findUniqueOrThrow({ where: { id: link.orderId }, select: { customerId: true } })).customerId;
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "שגיאה ביצירת קישור תשלום");
+  }
+  revalidatePath(`/customers/${customerId}`);
+  return ok("קישור התשלום נוצר");
+}
+
 export async function uploadDocument(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireUser();
   const orderId = str(fd, "orderId")!;
@@ -114,6 +135,8 @@ export async function saveTrip(_: ActionState, fd: FormData): Promise<ActionStat
     url: str(fd, "url"),
     detailsMessage: str(fd, "detailsMessage"),
     active: str(fd, "active") !== "no",
+    // Only sent by the edit form (TripTermsFields)
+    ...(fd.has("checkoutTerms") ? { checkoutTerms: parseAgreements((parseJson(str(fd, "checkoutTerms")) as { list?: unknown } | null)?.list) as unknown as Prisma.InputJsonValue } : {}),
   };
   if (!data.internalName) return fail("יש להזין שם פנימי");
   if (id) await db.trip.update({ where: { id }, data });
@@ -127,12 +150,26 @@ export async function saveDeparture(_: ActionState, fd: FormData): Promise<Actio
   const id = str(fd, "id");
   const startDate = parseLocalInput(str(fd, "startDate"));
   if (!startDate) return fail("יש לבחור תאריך יציאה");
+  const checkout = parseCheckout(parseJson(str(fd, "checkout")));
+  checkout.thankYouUrl = safeUrl(checkout.thankYouUrl);
+  checkout.payments.summaryText = cleanHtml(checkout.payments.summaryText);
+  for (const f of [checkout.outbound, checkout.inbound]) f.image = safeUrl(f.image);
   const data = {
     tripId: str(fd, "tripId")!,
     startDate,
     endDate: parseLocalInput(str(fd, "endDate")),
     capacity: int(fd, "capacity") ?? 20,
     price: int(fd, "price") ?? 0,
+    // What the website's dates table shows
+    showOnSite: bool(fd, "showOnSite"),
+    guideName: str(fd, "guideName"),
+    guideNote: str(fd, "guideNote"),
+    // Only priced when the date offers lodging choices (as in WordPress)
+    singleSupplement: checkout.hotel ? checkout.singleSupplement : null,
+    currency: ["₪", "$", "€"].includes(str(fd, "currency") ?? "") ? str(fd, "currency")! : "₪",
+    siteStatus: str(fd, "siteStatus"),
+    registerUrl: safeUrl(str(fd, "registerUrl")) || null,
+    checkout: checkout as unknown as Prisma.InputJsonValue,
   };
   const dep = id ? await db.departure.update({ where: { id }, data }) : await db.departure.create({ data });
   const status = str(fd, "status");
@@ -143,6 +180,7 @@ export async function saveDeparture(_: ActionState, fd: FormData): Promise<Actio
   }
   revalidatePath("/trips");
   revalidatePath(`/trips/${data.tripId}`);
+  revalidatePath("/website", "layout");
   return ok("התאריך נשמר");
 }
 
@@ -152,4 +190,12 @@ export async function completeDepartureAction(_: ActionState, fd: FormData): Pro
   const n = await completeDeparture(id, user.id);
   revalidatePath("/trips");
   return ok(`${n} הזמנות סומנו כ"חזר מטיול"`);
+}
+
+function parseJson(v: string | null | undefined): unknown {
+  try {
+    return v ? JSON.parse(v) : null;
+  } catch {
+    return null;
+  }
 }

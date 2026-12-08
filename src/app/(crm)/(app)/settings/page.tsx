@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { whatsappCloudEnabled } from "@/lib/messaging/whatsapp-cloud";
+import { whatsappProviderLabel } from "@/lib/messaging/whatsapp";
 import { requireAdmin } from "@/lib/auth";
 import { CHANNELS, DESTINATIONS, ROLES, labelOf } from "@/lib/constants";
 import { getSettings } from "@/lib/settings";
@@ -137,7 +137,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <p className="mb-3 text-sm text-zinc-600">
               כל הבקשות דורשות את המפתח <code className="rounded bg-zinc-100 px-1">WEBHOOK_API_KEY</code> בכותרת <code className="rounded bg-zinc-100 px-1">x-api-key</code> (או בפרמטר <code className="rounded bg-zinc-100 px-1">?key=</code> לשירותים שלא תומכים בכותרות). המפתח מוגדר במשתני הסביבה של השרת.
               ספק ההודעות הנוכחי: <Badge color={process.env.MESSAGING_PROVIDER && process.env.MESSAGING_PROVIDER !== "sandbox" ? "emerald" : "amber"}>{process.env.MESSAGING_PROVIDER ?? "sandbox"}</Badge>
-              {" "}ווצאפ: <Badge color={whatsappCloudEnabled() ? "emerald" : "amber"}>{whatsappCloudEnabled() ? "WhatsApp Cloud API" : "לא מחובר (סנדבוקס)"}</Badge>
+              {" "}ווצאפ: <Badge color={whatsappProviderLabel() ? "emerald" : "amber"}>{whatsappProviderLabel() ?? "לא מחובר (סנדבוקס)"}</Badge>
             </p>
             <table className="table">
               <thead><tr><th>נתיב</th><th>שימוש</th><th></th></tr></thead>
@@ -152,7 +152,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   ["/api/webhooks/product", "תאריך טיול חדש באתר – יוצר מוצר חדש"],
                   ["/api/webhooks/call", "מרכזיה: שיחה שלא נענתה (מענה אוטומטי + תזכורת) / שיחה שהסתיימה (תיעוד + הקלטה)"],
                   ["/api/webhooks/message", "הודעה נכנסת: ווצאפ / SMS / מייל / מוקד השארת הודעה"],
-                  ["/api/webhooks/whatsapp", "WhatsApp Cloud API (Meta): הודעות נכנסות, סטטוס מסירה/קריאה והודעות מאפליקציית ה-Business. מוגדר באפליקציית Meta עם WHATSAPP_VERIFY_TOKEN – ללא x-api-key"],
+                  ["/api/webhooks/ycloud", "YCloud (ווצאפ): הודעות נכנסות, סטטוס מסירה/קריאה, הודעות מאפליקציית ה-Business והיסטוריה. מאומת בחתימת YCloud-Signature – ללא x-api-key"],
                   ["/api/cron", "הפעלת מתזמן ההודעות חיצונית (כותרת x-cron-secret)"],
                 ].map(([path, desc]) => (
                   <tr key={path}>
