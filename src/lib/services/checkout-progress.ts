@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { s } from "../webhooks";
+import { emailKey, phoneKey } from "../phone";
 import { getSettings } from "../settings";
 import { addDays, addMinutes } from "../time";
 import { nextWorkingTime } from "../workhours";
@@ -59,7 +60,7 @@ export async function recordCheckoutStep(body: Record<string, unknown>) {
   const fields = stepFields(body.fields);
   const f = (k: string) => s(fields[k])?.slice(0, 120) ?? null;
 
-  const existing = await db.checkoutProgress.findUnique({ where: { token } });
+  let existing = await db.checkoutProgress.findUnique({ where: { token } });
   if (existing?.completedAt) return { token, completed: true };
 
   let customerId = existing?.customerId ?? null;
@@ -70,6 +71,23 @@ export async function recordCheckoutStep(body: Record<string, unknown>) {
   const phone = f("billing_phone");
   const email = f("billing_email");
   let opened = false;
+  let switched = false;
+  // Same browser tab, different person (a second registration, or someone booking for another): neither the
+  // phone nor the email belongs to the customer this registration was tied to, so it starts afresh for them
+  if (customerId && (phone || email)) {
+    const tied = await db.customer.findUnique({ where: { id: customerId }, select: { phoneKeys: true, emailKeys: true } });
+    const pk = phoneKey(phone);
+    const ek = emailKey(email);
+    const same = !tied || (pk && tied.phoneKeys.includes(pk)) || (ek && tied.emailKeys.includes(ek)) || (!pk && !ek);
+    if (!same) {
+      // The first person keeps their unfinished registration (and its follow-up) under a retired token
+      await db.checkoutProgress.update({ where: { token }, data: { token: `${token}~${Date.now().toString(36)}` } });
+      existing = null;
+      customerId = null;
+      inquiryId = null;
+      switched = true;
+    }
+  }
   if (!customerId && (phone || email)) {
     const { customer, inquiry } = await intakeLead({
       firstName: f("billing_first_name") ?? "ללא שם",
@@ -123,25 +141,41 @@ export async function recordCheckoutStep(body: Record<string, unknown>) {
     update: {
       customerId,
       inquiryId,
+      data: { ...((existing?.data as Record<string, unknown> | null) ?? {}), ...fields } as Prisma.InputJsonValue,
       tripId: trip?.id ?? existing?.tripId ?? null,
       departureId: dep?.id ?? existing?.departureId ?? null,
       ...(tripName ? { tripName } : {}),
       ...(departureDate ? { departureDate } : {}),
       step: reached,
       ...(step >= (existing?.step ?? 0) ? { stepLabel } : {}),
-      data: { ...((existing?.data as Record<string, unknown> | null) ?? {}), ...fields } as Prisma.InputJsonValue,
     },
   });
 
-  if (customerId && (opened || !existing?.customerId)) {
+  if (customerId && (opened || switched || !existing?.customerId)) {
+    const where = [tripName, departureDate].filter(Boolean).join(" ");
     await logInteraction({
       customerId,
       inquiryId,
       type: "SYSTEM",
-      body: `התחיל/ה הרשמה באתר: ${[tripName, departureDate].filter(Boolean).join(" ")}`,
+      body: `התחיל/ה הרשמה באתר: ${where}`,
       meta: { checkoutToken: token },
       automatic: true,
     });
+    // Seen at once in the notification center, for new and existing customers alike (no task until it stalls)
+    const c = await db.customer.findUnique({ where: { id: customerId }, select: { id: true, firstName: true, lastName: true, ownerId: true } });
+    if (c) {
+      const inquiry = inquiryId ? await db.inquiry.findUnique({ where: { id: inquiryId }, select: { ownerId: true } }) : null;
+      for (const userId of await registrationRecipients(inquiry?.ownerId ?? c.ownerId)) {
+        await notify({
+          userId,
+          type: "NEW_LEAD",
+          title: `${opened ? "ליד חדש התחיל" : "לקוח/ה קיים/ת התחיל/ה"} הרשמה באתר: ${customerName(c)}`,
+          body: where,
+          link: `/customers/${c.id}`,
+          customerId: c.id,
+        });
+      }
+    }
   }
   return { token, customerId, step: progress.step, opened };
 }
@@ -171,6 +205,13 @@ export async function recordCheckoutOrder(body: Record<string, unknown>) {
     }
   }
   return result;
+}
+
+// The rep in charge, or every active admin when nobody is
+async function registrationRecipients(repId: string | null | undefined): Promise<string[]> {
+  if (repId) return [repId];
+  const admins = await db.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true } });
+  return admins.map((a) => a.id);
 }
 
 // Registrations that stopped: one follow-up task each, for the inquiry's (or customer's) rep
@@ -211,14 +252,16 @@ export async function processStalledCheckouts(now = new Date()) {
       automatic: true,
     });
     await logInteraction({ customerId: c.id, inquiryId: inquiry?.id, type: "SYSTEM", body: note, important: true, automatic: true, meta: { checkoutToken: p.token } });
-    await notify({
-      userId: assigneeId,
-      type: "NEW_LEAD",
-      title: `הרשמה באתר שלא הושלמה: ${customerName(c)}`,
-      body: note,
-      link: `/customers/${c.id}`,
-      customerId: c.id,
-    });
+    for (const userId of await registrationRecipients(assigneeId)) {
+      await notify({
+        userId,
+        type: "NEW_LEAD",
+        title: `הרשמה באתר שלא הושלמה: ${customerName(c)}`,
+        body: note,
+        link: `/customers/${c.id}`,
+        customerId: c.id,
+      });
+    }
     await db.checkoutProgress.update({ where: { id: p.id }, data: { followUpAt: now, taskId: task.id } });
     created++;
   }
