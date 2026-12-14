@@ -238,7 +238,9 @@ if ( ! function_exists( 'earth_crm_checkout_send' ) ) {
 			var n = parseInt(blocks[k].id.replace('book_form_', ''), 10) || 0;
 			if (n > step) {
 				step = n;
-				var li = blocks[k].querySelector('.tab_head li.active') || blocks[k].querySelector('.from-title');
+				// Finished steps stay marked active in the tab bar: the current one is the last
+				var act = blocks[k].querySelectorAll('.tab_head li.active');
+				var li = act.length ? act[act.length - 1] : blocks[k].querySelector('.from-title');
 				label = li ? li.textContent.replace(/\s+/g, ' ').trim() : '';
 			}
 		}
