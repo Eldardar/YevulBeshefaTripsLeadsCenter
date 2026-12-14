@@ -72,9 +72,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-zinc-200 bg-white/90 px-4 py-2.5 backdrop-blur">
-          <form action="/customers" className="relative min-w-48 flex-1 max-w-md">
-            <Icon name="search" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
-            <input name="q" placeholder="חיפוש לקוח לפי שם, טלפון, מייל או מספר…" className="input pr-9" />
+          <form action="/customers" role="search" className="group relative min-w-48 max-w-md flex-1">
+            <Icon
+              name="search"
+              className="pointer-events-none absolute inset-y-0 right-3.5 my-auto size-4 text-zinc-400 transition-colors group-focus-within:text-brand-600"
+            />
+            <input
+              type="search"
+              name="q"
+              aria-label="חיפוש לקוח"
+              placeholder="חיפוש לקוח לפי שם, טלפון, מייל או מספר…"
+              className="h-10 w-full rounded-full border border-transparent bg-zinc-100 pr-10 pl-4 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-500 hover:bg-zinc-200/70 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15 [&::-webkit-search-cancel-button]:hidden"
+            />
           </form>
           <div className="flex items-center gap-2 lg:hidden">
             <Link href="/" className="btn-ghost btn-sm">ראשי</Link>
