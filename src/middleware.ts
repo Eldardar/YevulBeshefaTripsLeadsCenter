@@ -7,6 +7,8 @@ const PUBLIC = ["/login", "/embed", "/api/webhooks", "/api/cron", "/api/health",
 //   <domain>, www.<domain> → the public website (earth-tours.co.il; locally http://localhost:3000)
 // Railway's own hosts (*.up.railway.app, the health check's healthcheck.railway.app) also get the CRM.
 // CRM_HOSTS can add more CRM hosts (comma-separated).
+// The website is switched off unless WEBSITE_ENABLED=1: until then every host, the root domain included, is the CRM.
+const WEBSITE_ENABLED = process.env.WEBSITE_ENABLED === "1";
 const CRM_HOSTS = (process.env.CRM_HOSTS ?? "")
   .split(",")
   .map((h) => h.trim().toLowerCase())
@@ -87,7 +89,7 @@ function crmRoute(req: NextRequest) {
 }
 
 export function middleware(req: NextRequest) {
-  return isCrmHost(hostOf(req)) ? crm(req) : site(req);
+  return !WEBSITE_ENABLED || isCrmHost(hostOf(req)) ? crm(req) : site(req);
 }
 
 export const config = {
