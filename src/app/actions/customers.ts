@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { bool, fail, int, ok, str, strs, type ActionState } from "@/lib/action";
 import { customerKeys } from "@/lib/phone";
+import { genderKey, passportKey } from "@/lib/travelers";
 import { ageGroupFromBirthYear } from "@/lib/age";
 import { parseLocalInput, israelParts } from "@/lib/time";
 import { stageOf, statusLabel } from "@/lib/constants";
@@ -119,6 +120,35 @@ export async function updateProfile(_: ActionState, fd: FormData): Promise<Actio
   await logInteraction({ customerId: id, type: "SYSTEM", body: "אפיון הלקוח עודכן", authorId: user.id });
   rv(id);
   return ok("האפיון נשמר");
+}
+
+export async function updateTravelerDetails(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const id = str(fd, "id")!;
+  const date = (k: string) => (str(fd, k) ? parseLocalInput(str(fd, k)) : null);
+  const passportNumber = str(fd, "passportNumber");
+  if (passportNumber && !passportKey(passportNumber)) return fail("מספר הדרכון אינו תקין");
+  await db.customer.update({
+    where: { id },
+    data: {
+      firstNameEn: str(fd, "firstNameEn")?.toUpperCase() ?? null,
+      lastNameEn: str(fd, "lastNameEn")?.toUpperCase() ?? null,
+      gender: genderKey(str(fd, "gender")),
+      citizenship: str(fd, "citizenship"),
+      passportNumber,
+      passportKey: passportKey(passportNumber),
+      passportIssued: date("passportIssued"),
+      passportExpires: date("passportExpires"),
+      passportIssuePlace: str(fd, "passportIssuePlace"),
+      foodPreference: str(fd, "foodPreference"),
+      medicalNotes: str(fd, "medicalNotes"),
+      emergencyName: str(fd, "emergencyName"),
+      emergencyPhone: str(fd, "emergencyPhone"),
+    },
+  });
+  await logInteraction({ customerId: id, type: "SYSTEM", body: "פרטי הנוסע והדרכון עודכנו", authorId: user.id });
+  rv(id);
+  return ok("נשמר");
 }
 
 export async function updateConsent(_: ActionState, fd: FormData): Promise<ActionState> {

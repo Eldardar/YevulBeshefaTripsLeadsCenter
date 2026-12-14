@@ -47,6 +47,8 @@ export type LeadInput = {
   silent?: boolean;
   // Website lead asking about a specific trip: send that trip's details message
   sendTripDetails?: boolean;
+  // No "new lead" call task / notification now: the caller follows up later (a registration still being filled in)
+  deferFollowUp?: boolean;
   ownerId?: string | null;
   authorId?: string | null;
 };
@@ -193,23 +195,25 @@ export async function intakeLead(input: LeadInput) {
 
   if (isNewInquiry) {
     await addToAutoList(AUTO_LISTS.newLeads.key, AUTO_LISTS.newLeads.name, customer.id);
-    await createTask({
-      customerId: customer.id,
-      inquiryId: inquiry.id,
-      assigneeId: inquiry.ownerId,
-      dueAt: nextWorkingTime(addMinutes(new Date(), 5), s),
-      note: "ליד חדש - שיחת מיון",
-      automatic: true,
-    });
-    await notify({
-      userId: inquiry.ownerId,
-      type: "NEW_LEAD",
-      title: `ליד חדש: ${customerName(customer)}`,
-      body: [labelOf(LEAD_SOURCES, input.source), trip?.internalName, input.sourceDetail, input.message].filter(Boolean).join(" · "),
-      link: `/customers/${customer.id}`,
-      customerId: customer.id,
-      actorId: input.authorId,
-    });
+    if (!input.deferFollowUp) {
+      await createTask({
+        customerId: customer.id,
+        inquiryId: inquiry.id,
+        assigneeId: inquiry.ownerId,
+        dueAt: nextWorkingTime(addMinutes(new Date(), 5), s),
+        note: "ליד חדש - שיחת מיון",
+        automatic: true,
+      });
+      await notify({
+        userId: inquiry.ownerId,
+        type: "NEW_LEAD",
+        title: `ליד חדש: ${customerName(customer)}`,
+        body: [labelOf(LEAD_SOURCES, input.source), trip?.internalName, input.sourceDetail, input.message].filter(Boolean).join(" · "),
+        link: `/customers/${customer.id}`,
+        customerId: customer.id,
+        actorId: input.authorId,
+      });
+    }
 
     if (!input.silent && customer.mobile1 && !customer.blocked) {
       const vars = await templateVars(customer, { טיול: trip?.publicName ?? trip?.internalName });

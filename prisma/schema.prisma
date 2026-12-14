@@ -106,6 +106,23 @@ model Customer {
   city      String?
   zip       String?
 
+  // Traveler details (פרטי נוסע ודרכון), filled from trip registrations and editable by reps
+  firstNameEn        String?
+  lastNameEn         String?
+  // MALE, FEMALE, OTHER
+  gender             String?
+  citizenship        String?
+  passportNumber     String?
+  // Upper case, letters and digits only: matches travelers across registrations
+  passportKey        String?
+  passportIssued     DateTime?
+  passportExpires    DateTime?
+  passportIssuePlace String?
+  foodPreference     String?
+  medicalNotes       String?
+  emergencyName      String?
+  emergencyPhone     String?
+
   // Profiling (אפיון ומיון)
   sorted              Boolean  @default(false)
   recentTrails        String?
@@ -144,8 +161,11 @@ model Customer {
   enrollments  SequenceEnrollment[]
   linksFrom    CustomerLink[]       @relation("LinkFrom")
   linksTo      CustomerLink[]       @relation("LinkTo")
+  travels      OrderTraveler[]
+  checkouts    CheckoutProgress[]
 
   @@index([ownerId])
+  @@index([passportKey])
   @@index([createdAt])
   @@index([phoneKeys], type: Gin)
   @@index([emailKeys], type: Gin)
@@ -570,32 +590,107 @@ model Departure {
 }
 
 model Order {
-  id               String        @id @default(cuid())
-  number           Int           @unique @default(autoincrement())
+  id               String          @id @default(cuid())
+  number           Int             @unique @default(autoincrement())
   customerId       String
-  customer         Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer         Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
   inquiryId        String?
-  inquiry          Inquiry?      @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+  inquiry          Inquiry?        @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
   departureId      String
-  departure        Departure     @relation(fields: [departureId], references: [id], onDelete: Restrict)
-  participants     Int           @default(1)
+  departure        Departure       @relation(fields: [departureId], references: [id], onDelete: Restrict)
+  participants     Int             @default(1)
   participantNames String?
-  totalAmount      Int           @default(0)
-  paidAmount       Int           @default(0)
+  totalAmount      Int             @default(0)
+  paidAmount       Int             @default(0)
   // PENDING, CONFIRMED, CANCELED, COMPLETED
-  status           String        @default("CONFIRMED")
+  status           String          @default("CONFIRMED")
   // PHONE (rep) / WEBSITE (self-service)
-  channel          String        @default("PHONE")
+  channel          String          @default("PHONE")
   specialRequests  String?
   formData         Json?
-  externalId       String?       @unique
+  externalId       String?         @unique
   createdById      String?
-  createdBy        User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt        DateTime      @default(now())
+  createdBy        User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime        @default(now())
+  // Flights: US (the company books them) / SELF (the traveler books); null = trip without flights
+  flightBooking    String?
   documents        Document[]
   payments         PaymentLink[]
+  travelers        OrderTraveler[]
 
   @@index([departureId])
+  @@index([customerId])
+}
+
+// A registration on the website as it is being filled in, step by step (WordPress sends each step).
+// Without progress for 30 minutes and no order, a rep gets a follow-up task.
+model CheckoutProgress {
+  id            String    @id @default(cuid())
+  // Random id the website gives one registration
+  token         String    @unique
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  inquiryId     String?
+  tripId        String?
+  departureId   String?
+  tripName      String    @default("")
+  // DD/MM/YYYY as on the website
+  departureDate String    @default("")
+  // 1-based step reached and its label ("פרטי מזמין", "הרכב חדרים"…)
+  step          Int       @default(1)
+  stepLabel     String    @default("")
+  // The form fields sent so far (passport details are never sent before the order)
+  data          Json?
+  // Set when the order is placed
+  orderId       String?
+  completedAt   DateTime?
+  // Follow-up task for a registration that stopped
+  taskId        String?
+  followUpAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([customerId])
+  @@index([completedAt, followUpAt, updatedAt])
+}
+
+// One traveler on an order (the buyer may or may not be one of them), with that trip's choices.
+// Passport details are a snapshot from registration; the customer card holds the latest ones.
+model OrderTraveler {
+  id                 String    @id @default(cuid())
+  orderId            String
+  order              Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customerId         String?
+  customer           Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  position           Int       @default(0)
+  firstName          String
+  lastName           String    @default("")
+  firstNameEn        String?
+  lastNameEn         String?
+  gender             String?
+  birthDate          DateTime?
+  citizenship        String?
+  passportNumber     String?
+  passportIssued     DateTime?
+  passportExpires    DateTime?
+  passportIssuePlace String?
+  food               String?
+  medical            String?
+  note               String?
+  // Room: travelers with the same roomNo share it. size: single/double/twin/triple; level: single/standard/premium
+  roomNo             Int?
+  roomSize           String?
+  roomLevel          String?
+  findRoommate       Boolean   @default(false)
+  // Flight preferences
+  flightClass        String?
+  windowSeat         Boolean   @default(false)
+  baggage            String?
+  flightCancellation String?
+  flightMeal         String?
+  createdAt          DateTime  @default(now())
+
+  @@index([orderId])
   @@index([customerId])
 }
 

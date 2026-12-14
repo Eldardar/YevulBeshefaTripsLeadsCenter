@@ -34,6 +34,7 @@ export async function createOrder(input: {
   specialRequests?: string | null;
   inquiryId?: string | null;
   formData?: Prisma.InputJsonValue;
+  flightBooking?: string | null;
   externalId?: string | null;
   createdById?: string | null;
   // Already paid elsewhere (e.g. WooCommerce): record it even if the date is full / closed
@@ -67,6 +68,7 @@ export async function createOrder(input: {
       channel: input.channel,
       specialRequests: input.specialRequests ?? null,
       formData: input.formData,
+      flightBooking: input.flightBooking ?? null,
       externalId: input.externalId ?? null,
       createdById: input.createdById ?? null,
     },

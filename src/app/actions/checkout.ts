@@ -8,7 +8,8 @@ import { createOrder } from "@/lib/services/orders";
 import { createPaymentLink } from "@/lib/services/payments";
 import { icreditEnabled } from "@/lib/payments/icredit";
 import { clientIp, looksLikeBot, rateLimited } from "@/lib/rate-limit";
-import { checkStep, parseAgreements, parseCheckout, parseInput, quote, stepsFor, ROOM_SIZES } from "@/lib/checkout";
+import { checkStep, parseAgreements, parseCheckout, parseInput, quote, stepsFor, travelersFromCheckout, ROOM_SIZES } from "@/lib/checkout";
+import { saveOrderTravelers } from "@/lib/services/travelers";
 import { ddmmyyyy } from "@/lib/site/data";
 
 export type CheckoutResult = { ok: true; orderNumber: number; payUrl: string | null; thankYouUrl: string | null } | { ok: false; error: string };
@@ -63,6 +64,7 @@ export async function submitCheckout(departureId: string, payload: string, bot: 
           findRoommate: r.findRoommate,
         }))
       : undefined,
+    flightBooking: c.flights ? v.flightBooking : undefined,
     flights: c.flights && !c.hideFlightPrefs ? v.flights.slice(0, pax).map((f, i) => ({ passenger: names(i), ...f })) : undefined,
     agreements: agreements.map((a, i) => ({ text: a.text, accepted: !!v.agreements[i] })),
     lines: q.lines,
@@ -95,7 +97,22 @@ export async function submitCheckout(departureId: string, payload: string, bot: 
       channel: "WEBSITE",
       specialRequests: v.passengers.map((p, i) => (p.note.trim() ? `${names(i)}: ${p.note.trim()}` : "")).filter(Boolean).join("\n") || null,
       formData: formData as unknown as Prisma.InputJsonValue,
+      flightBooking: c.flights ? v.flightBooking : null,
     });
+    try {
+      await saveOrderTravelers({
+        orderId: order.id,
+        buyerId: customer.id,
+        travelers: travelersFromCheckout(c, v),
+        emergencyName: v.buyer.emergencyName || null,
+        emergencyPhone: v.buyer.emergencyPhone || null,
+        landline: v.buyer.homePhone || null,
+        email2: v.buyer.email2 || null,
+      });
+    } catch (e) {
+      // The order and its answers (formData) are saved: don't fail the registration over the traveler cards
+      console.error("saving travelers failed", e);
+    }
 
     let payUrl: string | null = null;
     if (q.now > 0 && icreditEnabled()) {

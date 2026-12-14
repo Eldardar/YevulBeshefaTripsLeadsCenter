@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import {
-  ACCOMMODATION, AGE_GROUPS, ANIMAL_RIDING, CALL_OUTCOMES, DESTINATIONS, DOCUMENT_KINDS, EFFORT_LEVELS, FAMILY_AUDIENCE, HOW_HEARD,
-  LEAD_SOURCES, ORDER_CHANNELS, ORDER_STATUSES, REQUIRED_DOCUMENTS, SEA_ACTIVITIES, STAGES, STATUSES, TRIP_TYPES, labelOf,
+  ACCOMMODATION, AGE_GROUPS, ANIMAL_RIDING, CALL_OUTCOMES, DESTINATIONS, DOCUMENT_KINDS, EFFORT_LEVELS, FAMILY_AUDIENCE, FLIGHT_BOOKING,
+  FOOD_PREFERENCES, GENDERS, HOW_HEARD, LEAD_SOURCES, ORDER_CHANNELS, ORDER_STATUSES, REQUIRED_DOCUMENTS, SEA_ACTIVITIES, STAGES, STATUSES, TRIP_TYPES, labelOf,
 } from "@/lib/constants";
-import { formatDate, formatDateTime, toDateInput, addDays } from "@/lib/time";
+import { formatDate, formatDateTime, toDateInput, addDays, relativeTime } from "@/lib/time";
 import { formatPhone, telLink, whatsappLink } from "@/lib/phone";
 import { ageFromBirthYear } from "@/lib/age";
 import { Badge, Card, CheckGroup, Empty, Field, Select, TabLinks } from "@/components/ui";
@@ -21,7 +21,9 @@ import { Icon } from "@/components/icons";
 import {
   addCustomerToList, addNote, cancelOutbound, changeStatus, createTaskAction, deleteCustomer, linkCustomer, logCallAction, logInbound,
   openInquiry, reassign, removeCustomerFromList, sendMessageAction, sendWhatsappTemplateAction, unlinkCustomer, updateConsent, updateContact, updateInquiryFields, updateProfile,
+  updateTravelerDetails,
 } from "@/app/actions/customers";
+import { TravelersTable, passportProblem } from "@/components/customer/travelers";
 import { createOrderAction, createPaymentLinkAction, deleteDocument, updateOrderAction, uploadDocument } from "@/app/actions/orders";
 import { icreditEnabled } from "@/lib/payments/icredit";
 
@@ -55,13 +57,22 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           departure: { include: { trip: true } },
           documents: { select: { id: true, kind: true, fileName: true, size: true, createdAt: true } },
           payments: { orderBy: { createdAt: "desc" } },
+          travelers: { orderBy: { position: "asc" } },
         },
+      },
+      // Trips this customer travels on in someone else's order
+      travels: {
+        where: { order: { customerId: { not: id } } },
+        orderBy: { createdAt: "desc" },
+        include: { order: { include: { customer: true, departure: { include: { trip: true } }, travelers: { orderBy: { position: "asc" } } } } },
       },
       listMembers: { include: { list: true }, orderBy: { addedAt: "desc" } },
       enrollments: { include: { sequence: true } },
       linksFrom: { include: { to: true } },
       linksTo: { include: { from: true } },
       outbound: { where: { status: { in: ["SCHEDULED", "FAILED"] } }, orderBy: { scheduledAt: "asc" } },
+      // Website registrations not finished (yet)
+      checkouts: { where: { completedAt: null }, orderBy: { updatedAt: "desc" }, take: 5 },
     },
   });
   if (!customer) notFound();
@@ -260,7 +271,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           { key: "WHATSAPP", label: `ווצאפ (${countType("WHATSAPP")})`, href: `${base}?tab=WHATSAPP` },
           { key: "SMS", label: `SMS (${countType("SMS")})`, href: `${base}?tab=SMS` },
           { key: "EMAIL", label: `מיילים (${countType("EMAIL")})`, href: `${base}?tab=EMAIL` },
-          { key: "orders", label: `הזמנות (${customer.orders.length})`, href: `${base}?tab=orders` },
+          { key: "orders", label: `הזמנות (${customer.orders.length + customer.travels.length})`, href: `${base}?tab=orders` },
           { key: "lists", label: "רשימות ודיוור", href: `${base}?tab=lists` },
         ]}
       />
@@ -289,6 +300,21 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             <Timeline items={timelineItems} />
           </Card>
           <div className="space-y-4">
+            {customer.checkouts.length > 0 && (
+              <Card title="הרשמה באתר שלא הושלמה">
+                <ul className="space-y-2 text-sm">
+                  {customer.checkouts.map((p) => (
+                    <li key={p.id} className="rounded-lg border border-amber-200 bg-amber-50 p-2">
+                      <div className="font-medium">{[p.tripName, p.departureDate].filter(Boolean).join(" · ") || "טיול"}</div>
+                      <div className="text-xs text-zinc-600">
+                        נעצר/ה ב: {p.stepLabel || `שלב ${p.step}`} · עודכן {relativeTime(p.updatedAt)}
+                        {p.followUpAt && " · נפתחה תזכורת פולואפ"}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
             <Card title={`תזכורות פתוחות (${openTasks.length})`}>
               <div className="space-y-2">
                 {openTasks.length === 0 && <Empty>אין תזכורות פתוחות</Empty>}
@@ -377,6 +403,37 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 <Field label="ישוב"><input name="city" defaultValue={customer.city ?? ""} className="input" /></Field>
                 <Field label="מיקוד"><input name="zip" defaultValue={customer.zip ?? ""} className="input" /></Field>
                 <div className="sm:col-span-2 flex justify-end"><SubmitButton>שמירת פרטים</SubmitButton></div>
+              </ActionForm>
+            </Card>
+            <Card title="פרטי נוסע ודרכון">
+              <ActionForm action={updateTravelerDetails} className="grid gap-3 sm:grid-cols-2" showSuccess>
+                <input type="hidden" name="id" value={customer.id} />
+                <Field label="שם פרטי באנגלית (כמו בדרכון)"><input name="firstNameEn" defaultValue={customer.firstNameEn ?? ""} className="input" dir="ltr" /></Field>
+                <Field label="שם משפחה באנגלית (כמו בדרכון)"><input name="lastNameEn" defaultValue={customer.lastNameEn ?? ""} className="input" dir="ltr" /></Field>
+                <Field label="מין">
+                  <select name="gender" defaultValue={customer.gender ?? ""} className="input"><option value="">—</option>{GENDERS.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}</select>
+                </Field>
+                <Field label="אזרחות"><input name="citizenship" defaultValue={customer.citizenship ?? ""} className="input" list="citizenships" /></Field>
+                <datalist id="citizenships"><option value="ישראלי" /><option value="אחר" /></datalist>
+                <Field label="מספר דרכון"><input name="passportNumber" defaultValue={customer.passportNumber ?? ""} className="input" dir="ltr" /></Field>
+                <Field label="מקום הנפקה"><input name="passportIssuePlace" defaultValue={customer.passportIssuePlace ?? ""} className="input" /></Field>
+                <Field label="תאריך הנפקה"><input type="date" name="passportIssued" defaultValue={toDateInput(customer.passportIssued)} className="input" /></Field>
+                <Field label="תוקף הדרכון" hint={customer.passportExpires && customer.passportExpires < new Date() ? "הדרכון פג תוקף" : undefined}>
+                  <input type="date" name="passportExpires" defaultValue={toDateInput(customer.passportExpires)} className="input" />
+                </Field>
+                <Field label="העדפות מזון">
+                  <select name="foodPreference" defaultValue={customer.foodPreference ?? ""} className="input">
+                    <option value="">—</option>
+                    {FOOD_PREFERENCES.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+                    {customer.foodPreference && !FOOD_PREFERENCES.some((f) => f.key === customer.foodPreference) && <option value={customer.foodPreference}>{customer.foodPreference}</option>}
+                  </select>
+                </Field>
+                <div />
+                <Field label="רגישויות / מידע רפואי" className="sm:col-span-2"><textarea name="medicalNotes" defaultValue={customer.medicalNotes ?? ""} className="input" /></Field>
+                <Field label="איש קשר לחירום – שם"><input name="emergencyName" defaultValue={customer.emergencyName ?? ""} className="input" /></Field>
+                <Field label="איש קשר לחירום – טלפון"><input name="emergencyPhone" defaultValue={customer.emergencyPhone ?? ""} className="input" dir="ltr" /></Field>
+                <p className="sm:col-span-2 text-xs text-zinc-400">מתעדכן אוטומטית מכל הרשמה לטיול שבה הלקוח/ה נוסע/ת. תאריך הלידה נמצא בפרטי איש הקשר.</p>
+                <div className="sm:col-span-2 flex justify-end"><SubmitButton>שמירת פרטי נוסע</SubmitButton></div>
               </ActionForm>
             </Card>
             <Card title="מורשה דיוור בתפוצה רחבה">
@@ -529,7 +586,24 @@ export default async function CustomerPage({ params, searchParams }: { params: P
               <Field label="בקשות מיוחדות (לינה, מזון, הגעה…)"><textarea name="specialRequests" className="input" /></Field>
             </ModalForm>
           </div>
-          {customer.orders.length === 0 && <Empty>אין הזמנות ללקוח</Empty>}
+          {customer.orders.length === 0 && customer.travels.length === 0 && <Empty>אין הזמנות ללקוח</Empty>}
+          {customer.travels.length > 0 && (
+            <Card title={`נוסע/ת בהזמנות של לקוחות אחרים (${customer.travels.length})`}>
+              <ul className="space-y-2 text-sm">
+                {customer.travels.map((t) => (
+                  <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-md bg-zinc-50 px-2 py-1.5">
+                    <span className="font-medium">{t.order.departure.trip.internalName} · {formatDate(t.order.departure.startDate)}</span>
+                    <Badge color={t.order.status === "CANCELED" ? "red" : t.order.status === "PENDING" ? "amber" : "emerald"}>{labelOf(ORDER_STATUSES, t.order.status)}</Badge>
+                    <span className="text-zinc-500">
+                      הזמנה #{t.order.number} של <Link href={`/customers/${t.order.customerId}?tab=orders`} className="link">{t.order.customer.firstName} {t.order.customer.lastName}</Link>
+                    </span>
+                    {t.roomNo != null && <span className="text-xs text-zinc-500">חדר {t.roomNo}</span>}
+                    {t.order.status !== "CANCELED" && passportProblem(t.passportExpires, t.order.departure.startDate) && <Badge color="red">{passportProblem(t.passportExpires, t.order.departure.startDate)}</Badge>}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           {customer.orders.map((o) => {
             const missing = REQUIRED_DOCUMENTS.filter((k) => !o.documents.some((d) => d.kind === k));
             return (
@@ -572,6 +646,16 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                     </ActionForm>
                   </div>
                 </div>
+                {o.travelers.length > 0 && (
+                  <div className="mt-4 border-t border-zinc-100 pt-3">
+                    <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+                      נוסעים ({o.travelers.length})
+                      {o.flightBooking && <Badge color={o.flightBooking === "US" ? "amber" : undefined}>{labelOf(FLIGHT_BOOKING, o.flightBooking)}</Badge>}
+                      {o.status !== "CANCELED" && o.travelers.some((t) => passportProblem(t.passportExpires, o.departure.startDate)) && <Badge color="red">בעיית תוקף דרכון</Badge>}
+                    </div>
+                    <TravelersTable travelers={o.travelers} tripStart={o.departure.startDate} currentCustomerId={customer.id} />
+                  </div>
+                )}
                 {(o.payments.length > 0 || (payEnabled && o.status !== "CANCELED")) && (
                   <div className="mt-4 border-t border-zinc-100 pt-3">
                     <div className="mb-2 flex items-center gap-2 text-sm font-semibold">

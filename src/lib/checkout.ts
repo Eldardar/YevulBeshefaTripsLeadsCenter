@@ -2,6 +2,8 @@
 // of what the traveler picks. Mirrors the WordPress "Trip Dates" fields (ACF dates_list) and checkout.
 // Pure functions only: used by the CRM form, the site's checkout form and the server action.
 
+import { emptyTraveler, genderKey, parseDay, type TravelerInput } from "./travelers";
+
 export type Installment = { title: string; amount: number | null; vat: boolean; immediate: boolean };
 export type PriceRow = { label: string; price: number | null };
 export type SeatRow = { seatType: string; normal: number | null; window: number | null };
@@ -270,7 +272,8 @@ export type Passenger = {
   passportExpires: string;
   issuePlace: string;
 };
-export type CheckoutInput = { buyer: Buyer; passengers: Passenger[]; rooms: RoomPick[]; flights: FlightPick[]; agreements: boolean[]; terms: boolean };
+// flightBooking: US (the company books the flights) / SELF
+export type CheckoutInput = { buyer: Buyer; passengers: Passenger[]; rooms: RoomPick[]; flights: FlightPick[]; flightBooking: string; agreements: boolean[]; terms: boolean };
 
 export const FOODS = ["רגיל", "צמחוני", "טבעוני"];
 export const MAX_PAX = 10;
@@ -397,5 +400,37 @@ export function parseInput(raw: unknown): CheckoutInput {
     .slice(0, MAX_PAX)
     .map((f) => ({ seat: s(f.seat), window: b(f.window), baggage: s(f.baggage), cancellation: s(f.cancellation), meal: s(f.meal) }));
   const agreements = (Array.isArray(r.agreements) ? r.agreements : []).slice(0, 20).map((x) => x === true);
-  return { buyer, passengers, rooms, flights, agreements, terms: r.terms === true };
+  const flightBooking = r.flightBooking === "US" ? "US" : "SELF";
+  return { buyer, passengers, rooms, flights, flightBooking, agreements, terms: r.terms === true };
+}
+
+// The answers as one row per traveler (passport details only when the date asks for them)
+export function travelersFromCheckout(c: CheckoutConfig, v: CheckoutInput): TravelerInput[] {
+  const prefs = c.flights && !c.hideFlightPrefs;
+  return v.passengers.map((p, i) => {
+    const t = emptyTraveler();
+    t.firstName = p.firstName;
+    t.lastName = p.lastName;
+    t.food = p.food || null;
+    t.medical = p.medical || null;
+    t.note = p.note || null;
+    if (!c.hidePassport) {
+      t.firstNameEn = p.firstNameEn || null;
+      t.lastNameEn = p.lastNameEn || null;
+      t.gender = genderKey(p.gender);
+      t.birthDate = parseDay(p.birthDate);
+      t.citizenship = p.citizenship || null;
+      t.passportNumber = p.passportNumber || null;
+      t.passportIssued = parseDay(p.passportIssued);
+      t.passportExpires = parseDay(p.passportExpires);
+      t.passportIssuePlace = p.issuePlace || null;
+    }
+    if (c.hotel) {
+      const r = v.rooms.findIndex((x) => x.passengers.includes(i));
+      if (r >= 0) Object.assign(t, { roomNo: r + 1, roomSize: v.rooms[r].size, roomLevel: v.rooms[r].level, findRoommate: v.rooms[r].findRoommate });
+    }
+    const f = v.flights[i];
+    if (prefs && f) Object.assign(t, { flightClass: f.seat || null, windowSeat: f.window, baggage: f.baggage || null, flightCancellation: f.cancellation || null, flightMeal: f.meal || null });
+    return t;
+  });
 }

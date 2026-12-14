@@ -105,6 +105,7 @@ export const LEAD_SOURCES = opts([
   ["WHATSAPP", "ווצאפ"],
   ["AI_BOT", "בוט נציג מכירות AI"],
   ["REFERRAL", "חבר מביא חבר"],
+  ["COMPANION", "מטייל/ת בהזמנה של לקוח אחר"],
   ["MANUAL", "הזנה ידנית"],
   ["OTHER", "אחר"],
 ]);
@@ -252,6 +253,30 @@ export const ORDER_STATUSES = opts([
 export const ORDER_CHANNELS = opts([
   ["PHONE", "רכישה טלפונית"],
   ["WEBSITE", "רכישה עצמאית באתר"],
+]);
+
+// ── Traveler details ──
+export const GENDERS = opts([
+  ["MALE", "זכר"],
+  ["FEMALE", "נקבה"],
+  ["OTHER", "אחר"],
+]);
+
+export const FOOD_PREFERENCES = opts([
+  ["רגיל", "רגיל"],
+  ["צמחוני", "צמחוני"],
+  ["טבעוני", "טבעוני"],
+]);
+
+export const FLIGHT_BOOKING = opts([
+  ["US", "אנחנו מזמינים את הטיסות"],
+  ["SELF", "המטייל מזמין בעצמו"],
+]);
+
+export const ROOM_LEVELS = opts([
+  ["single", "חדר ליחיד"],
+  ["standard", "סטנדרט"],
+  ["premium", "פרימיום"],
 ]);
 
 export const DOCUMENT_KINDS = opts([

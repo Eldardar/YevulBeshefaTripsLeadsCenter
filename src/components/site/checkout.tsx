@@ -104,8 +104,9 @@ export function CheckoutForm({ departureId, config: c, agreements, tripName, pri
   const [flights, setFlights] = useState<FlightPick[]>([emptyFlightPick()]);
   const [agreed, setAgreed] = useState<boolean[]>(() => agreements.map((a) => a.checked));
   const [terms, setTerms] = useState(false);
+  const [flightBooking, setFlightBooking] = useState("SELF");
 
-  const input: CheckoutInput = { buyer, passengers, rooms, flights, agreements: agreed, terms };
+  const input: CheckoutInput = { buyer, passengers, rooms, flights, flightBooking, agreements: agreed, terms };
   const q = quote(c, price, tripName, passengers.length, c.hotel ? rooms : [], flights.slice(0, passengers.length));
   const name = (i: number) => `${passengers[i]?.firstName ?? ""} ${passengers[i]?.lastName ?? ""}`.trim() || `נוסע ${ORDINAL[i] ?? i + 1}`;
   const cur = steps[step]?.key;
@@ -438,6 +439,17 @@ export function CheckoutForm({ departureId, config: c, agreements, tripName, pri
                       </div>
                     ) : null,
                   )}
+                </div>
+                <div className="form-group">
+                  <h6>מי מזמין את הטיסה?</h6>
+                  {[
+                    { v: "US", t: "אני מבקש/ת שאתם (ארץ) תזמינו לי את הטיסות" },
+                    { v: "SELF", t: "אין צורך בהזמנה, אני אזמין בעצמי" },
+                  ].map((o) => (
+                    <label key={o.v} style={{ display: "block" }}>
+                      <input type="radio" name="flightBooking" value={o.v} checked={flightBooking === o.v} onChange={() => setFlightBooking(o.v)} /> <span>{o.t}</span>
+                    </label>
+                  ))}
                 </div>
                 <ul className="accordion-list">
                   {passengers.map((_, i) => {

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { customerWhere, parseFilters } from "@/lib/queries/customers";
-import { ACCOMMODATION, AGE_GROUPS, DESTINATIONS, EFFORT_LEVELS, LEAD_SOURCES, TRIP_TYPES, labelOf, statusLabel } from "@/lib/constants";
+import { ACCOMMODATION, AGE_GROUPS, DESTINATIONS, EFFORT_LEVELS, GENDERS, LEAD_SOURCES, TRIP_TYPES, labelOf, statusLabel } from "@/lib/constants";
 import { formatDate, israelDateKey } from "@/lib/time";
 import { formatPhone } from "@/lib/phone";
 import { buildXlsx, xlsxResponse } from "@/lib/excel";
@@ -29,6 +29,11 @@ export async function GET(req: NextRequest) {
       email1: c.email1,
       city: c.city,
       birthYear: c.birthYear,
+      nameEn: [c.firstNameEn, c.lastNameEn].filter(Boolean).join(" "),
+      gender: c.gender ? labelOf(GENDERS, c.gender) : "",
+      food: c.foodPreference,
+      passportExpires: formatDate(c.passportExpires),
+      emergency: [c.emergencyName, formatPhone(c.emergencyPhone)].filter(Boolean).join(" "),
       ageGroup: labelOf(AGE_GROUPS, c.ageGroup),
       sorted: c.sorted ? "ממוין" : "לא ממוין",
       tripTypes: labels(TRIP_TYPES, c.tripTypes),
@@ -56,6 +61,11 @@ export async function GET(req: NextRequest) {
     { header: "ישוב", key: "city" },
     { header: "שנת לידה", key: "birthYear", width: 10 },
     { header: "קבוצת גיל", key: "ageGroup" },
+    { header: "שם באנגלית", key: "nameEn", width: 22 },
+    { header: "מין", key: "gender", width: 8 },
+    { header: "מזון", key: "food", width: 10 },
+    { header: "תוקף דרכון", key: "passportExpires", width: 12 },
+    { header: "איש קשר לחירום", key: "emergency", width: 24 },
     { header: "מיון", key: "sorted", width: 10 },
     { header: "סוגי טיולים", key: "tripTypes", width: 30 },
     { header: "דרגת מאמץ", key: "effort", width: 20 },

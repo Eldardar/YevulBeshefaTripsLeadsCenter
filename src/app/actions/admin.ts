@@ -108,8 +108,12 @@ export async function mergeCustomers(_: ActionState, fd: FormData): Promise<Acti
   if (targetId === sourceId) return fail("אותו לקוח");
   const [t, src] = await Promise.all([db.customer.findUniqueOrThrow({ where: { id: targetId } }), db.customer.findUniqueOrThrow({ where: { id: sourceId } })]);
   const fill: Record<string, unknown> = {};
-  const fields = ["lastName", "mobile1", "mobile2", "landline", "email1", "email2", "birthDate", "birthYear", "address", "city", "zip", "recentTrails", "aerobicSport", "hometown", "organizedTripBefore", "occupation", "ownerId"] as const;
+  const fields = ["lastName", "mobile1", "mobile2", "landline", "email1", "email2", "birthDate", "birthYear", "address", "city", "zip", "recentTrails", "aerobicSport", "hometown", "organizedTripBefore", "occupation", "ownerId", "firstNameEn", "lastNameEn", "gender", "citizenship", "foodPreference", "medicalNotes", "emergencyName", "emergencyPhone"] as const;
   for (const f of fields) if (!t[f] && src[f]) fill[f] = src[f];
+  // Passport: the one that expires later
+  if (src.passportKey && (!t.passportKey || (src.passportExpires && (!t.passportExpires || src.passportExpires > t.passportExpires)))) {
+    for (const f of ["passportNumber", "passportKey", "passportIssued", "passportExpires", "passportIssuePlace"] as const) fill[f] = src[f];
+  }
   if (t.mobile1 && src.mobile1 && !t.mobile2 && src.mobile1 !== t.mobile1) fill.mobile2 = src.mobile1;
   if (t.email1 && src.email1 && !t.email2 && src.email1 !== t.email1) fill.email2 = src.email1;
   for (const f of ["tripTypes", "accommodation", "effortLevels", "animalRiding", "seaActivities"] as const) fill[f] = [...new Set([...t[f], ...src[f]])];
@@ -121,7 +125,7 @@ export async function mergeCustomers(_: ActionState, fd: FormData): Promise<Acti
   const merged = { ...t, ...fill } as typeof t;
 
   await db.$transaction(async (tx) => {
-    for (const model of ["inquiry", "interaction", "task", "order", "outboundMessage"] as const) {
+    for (const model of ["inquiry", "interaction", "task", "order", "outboundMessage", "orderTraveler", "checkoutProgress"] as const) {
       // @ts-expect-error – same field on each model
       await tx[model].updateMany({ where: { customerId: sourceId }, data: { customerId: targetId } });
     }
