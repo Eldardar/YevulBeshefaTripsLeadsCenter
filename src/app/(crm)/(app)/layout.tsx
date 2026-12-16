@@ -49,7 +49,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             title: "ניהול",
             items: [
               { href: "/control", label: "לוח בקרה", icon: "chart" },
-              { href: "/website", label: "ניהול האתר", icon: "globe" },
               { href: "/duplicates", label: "מיזוג כפילויות", icon: "merge" },
               { href: "/settings", label: "הגדרות", icon: "settings" },
             ],

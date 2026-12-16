@@ -171,3 +171,10 @@ export function travelersFromWooMeta(meta: Meta[] | undefined): WooTravelers {
     flightBooking: !booking ? null : /בעצמי/.test(booking) ? "SELF" : "US",
   };
 }
+
+export const ROOM_SIZES = [
+  { key: "single", label: "חדר ליחיד", beds: 1 },
+  { key: "double", label: "חדר עם מיטה זוגית", beds: 2 },
+  { key: "twin", label: "חדר עם 2 מיטות נפרדות", beds: 2 },
+  { key: "triple", label: "חדר עם 3 מיטות נפרדות", beds: 3 },
+] as const;

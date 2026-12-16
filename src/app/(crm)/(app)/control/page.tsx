@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
-import { BARREN_STATUSES, CALL_OUTCOMES, DESTINATIONS, DOCUMENT_KINDS, LEAD_SOURCES, PRESENCE, REQUIRED_DOCUMENTS, labelOf } from "@/lib/constants";
+import { BARREN_STATUSES, CALL_OUTCOMES, DESTINATIONS, LEAD_SOURCES, PRESENCE, labelOf } from "@/lib/constants";
+import { DOCUMENT_STATUS_SELECT, missingDocuments, missingLabel } from "@/lib/documents";
 import { addDays, formatDate, formatTime, israelParts, israelTime, startOfIsraelDay } from "@/lib/time";
 import { departureStats } from "@/lib/queries/trips";
 import { Badge, Card, Empty, Field, PageHeader, Select, Stat, TabLinks } from "@/components/ui";
@@ -295,10 +296,10 @@ async function Docs({ now }: { now: Date }) {
   const orders = await db.order.findMany({
     where: { status: { in: ["CONFIRMED", "PENDING"] }, departure: { startDate: { gte: addDays(now, -1) } } },
     orderBy: { departure: { startDate: "asc" } },
-    include: { customer: true, departure: { include: { trip: true } }, documents: { select: { kind: true } } },
+    include: { customer: true, departure: { include: { trip: true } }, ...DOCUMENT_STATUS_SELECT },
   });
   const missing = orders
-    .map((o) => ({ o, miss: REQUIRED_DOCUMENTS.filter((k) => !o.documents.some((d) => d.kind === k)) }))
+    .map((o) => ({ o, miss: missingDocuments(o) }))
     .filter((x) => x.miss.length > 0);
   return (
     <Card title={`נרשמים שלא שלחו מסמכים (${missing.length})`} bodyClass="p-0">
@@ -316,7 +317,7 @@ async function Docs({ now }: { now: Date }) {
                   <td>{o.departure.trip.internalName}</td>
                   <td>{formatDate(o.departure.startDate)}</td>
                   <td className={daysLeft <= 14 ? "font-semibold text-red-600" : ""}>{daysLeft}</td>
-                  <td className="text-sm">{miss.map((k) => <Badge key={k} color="red" className="me-1">{labelOf(DOCUMENT_KINDS, k)}</Badge>)}</td>
+                  <td className="text-sm">{miss.map((m) => <Badge key={m.kind} color="red" className="me-1">{missingLabel(m)}</Badge>)}</td>
                   <td><ActionButton action={remindDocuments} fields={{ orderId: o.id }}>שליחת תזכורת בווצאפ</ActionButton></td>
                 </tr>
               );

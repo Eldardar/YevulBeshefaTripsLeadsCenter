@@ -1,10 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod/v4";
 import {
-  AGE_GROUPS, CALL_OUTCOMES, DEPARTURE_STATUSES, DESTINATIONS, DOCUMENT_KINDS, EFFORT_LEVELS, INTERACTION_TYPES, INQUIRY_ACTIVE_DAYS, labelOf, LEAD_SOURCES,
-  ORDER_CHANNELS, ORDER_STATUSES, PRESENCE, REQUIRED_DOCUMENTS, ROLES, stageDef, stageOf, STAGES, STATUSES, statusesOfStage, statusLabel, TRIP_TYPES, type Option, type StageKey,
+  AGE_GROUPS, CALL_OUTCOMES, DEPARTURE_STATUSES, DESTINATIONS, EFFORT_LEVELS, INTERACTION_TYPES, INQUIRY_ACTIVE_DAYS, labelOf, LEAD_SOURCES,
+  ORDER_CHANNELS, ORDER_STATUSES, PRESENCE, ROLES, stageDef, stageOf, STAGES, STATUSES, statusesOfStage, statusLabel, TRIP_TYPES, type Option, type StageKey,
 } from "../constants";
 import { db } from "../db";
+import { DOCUMENT_STATUS_SELECT, missingDocuments, missingLabel } from "../documents";
 import { formatPhone } from "../phone";
 import { customerWhere } from "../queries/customers";
 import { orderWhere } from "../queries/orders";
@@ -83,7 +84,7 @@ const orderInclude = {
   customer: person,
   createdBy: { select: { name: true } },
   departure: { select: { id: true, startDate: true, currency: true, trip: { select: { internalName: true } } } },
-  documents: { select: { kind: true } },
+  ...DOCUMENT_STATUS_SELECT,
 } as const;
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 const orderOut = (o: OrderRow) => ({
@@ -100,7 +101,7 @@ const orderOut = (o: OrderRow) => ({
   balance: o.status === "CANCELED" ? 0 : o.totalAmount - o.paidAmount,
   channel: labelOf(ORDER_CHANNELS, o.channel),
   createdBy: o.createdBy?.name,
-  missingDocuments: o.status === "CANCELED" ? [] : REQUIRED_DOCUMENTS.filter((k) => !o.documents.some((d) => d.kind === k)).map((k) => labelOf(DOCUMENT_KINDS, k)),
+  missingDocuments: o.status === "CANCELED" ? [] : missingDocuments(o).map(missingLabel),
   specialRequests: cleanText(o.specialRequests),
   createdAt: toLocalInput(o.createdAt),
 });

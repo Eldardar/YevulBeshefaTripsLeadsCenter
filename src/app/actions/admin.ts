@@ -9,8 +9,7 @@ import { getSettings, saveSettings, type Settings } from "@/lib/settings";
 import { disconnectAll } from "@/lib/services/oauth";
 import { customerKeys, phoneKey } from "@/lib/phone";
 import { logInteraction } from "@/lib/services/timeline";
-import { scheduleMessage, renderForCustomer } from "@/lib/services/outbound";
-import { labelOf, DOCUMENT_KINDS, REQUIRED_DOCUMENTS } from "@/lib/constants";
+import { sendUploadLink } from "@/lib/services/documents";
 
 export async function saveUser(_: ActionState, fd: FormData): Promise<ActionState> {
   await requireAdmin();
@@ -93,12 +92,9 @@ export async function saveSpend(_: ActionState, fd: FormData): Promise<ActionSta
 export async function remindDocuments(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAdmin();
   const orderId = str(fd, "orderId")!;
-  const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { documents: true, departure: { include: { trip: true } } } });
-  const missing = REQUIRED_DOCUMENTS.filter((k) => !order.documents.some((d) => d.kind === k)).map((k) => labelOf(DOCUMENT_KINDS, k));
-  if (!missing.length) return ok("כל המסמכים התקבלו");
-  const body = await renderForCustomer(order.customerId, `היי {{שם_פרטי}}, לקראת ${order.departure.trip.publicName ?? order.departure.trip.internalName} חסרים לנו עדיין: ${missing.join(", ")}. אפשר לשלוח כאן בהודעה 🙏`, user);
-  await scheduleMessage({ customerId: order.customerId, channel: "WHATSAPP", body, createdById: user.id, purpose: "documents-reminder" });
+  const error = await sendUploadLink(orderId, user);
   revalidatePath("/control");
+  if (error) return fail(error);
   return ok("נשלחה תזכורת");
 }
 

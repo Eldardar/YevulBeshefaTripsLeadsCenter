@@ -4,7 +4,7 @@ import { createPaymentPage, currencyCode, icreditConfig, parseIpn, verifySale } 
 
 const appUrl = () => (process.env.APP_URL ?? "http://crm.localhost:3000").replace(/\/$/, "");
 
-export async function createPaymentLink(input: { orderId: string; amount: number; maxPayments: number; description?: string | null; createdById?: string | null; redirectUrl?: string | null }) {
+export async function createPaymentLink(input: { orderId: string; amount: number; maxPayments: number; description?: string | null; createdById?: string | null }) {
   const order = await db.order.findUniqueOrThrow({ where: { id: input.orderId }, include: { customer: true, departure: { include: { trip: true } } } });
   if (input.amount <= 0) throw new Error("סכום לא תקין");
   const description = input.description?.trim() || `${order.departure.trip.publicName || order.departure.trip.internalName} · הזמנה #${order.number}`;
@@ -23,7 +23,7 @@ export async function createPaymentLink(input: { orderId: string; amount: number
     linkId: id,
     orderNumber: order.number,
     ipnUrl: `${appUrl()}/api/webhooks/icredit?link=${id}`,
-    redirectUrl: input.redirectUrl || process.env.ICREDIT_REDIRECT_URL || process.env.SITE_URL,
+    redirectUrl: process.env.ICREDIT_REDIRECT_URL || process.env.SITE_URL,
   });
   const link = await db.paymentLink.create({
     data: {

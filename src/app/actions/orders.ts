@@ -1,19 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/auth";
-import { bool, fail, int, ok, str, type ActionState } from "@/lib/action";
-import { cleanHtml, safeUrl } from "@/lib/site/sanitize";
-import { parseAgreements, parseCheckout } from "@/lib/checkout";
+import { fail, int, ok, str, type ActionState } from "@/lib/action";
 import { cancelOrder, completeDeparture, createOrder, syncDepartureStatus } from "@/lib/services/orders";
 import { logInteraction } from "@/lib/services/timeline";
 import { labelOf, DOCUMENT_KINDS } from "@/lib/constants";
 import { parseLocalInput } from "@/lib/time";
 import { createPaymentLink } from "@/lib/services/payments";
+import { MAX_DOCUMENT_BYTES, detectFileType, travelerSlots } from "@/lib/documents";
+import { ensureUploadLink, sendUploadLink } from "@/lib/services/documents";
 
-const MAX_FILE = 10 * 1024 * 1024;
 
 export async function createOrderAction(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireUser();
@@ -94,29 +92,85 @@ export async function uploadDocument(_: ActionState, fd: FormData): Promise<Acti
   const kind = str(fd, "kind") ?? "OTHER";
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) return fail("יש לבחור קובץ");
-  if (file.size > MAX_FILE) return fail("הקובץ גדול מ-10MB");
-  const order = await db.order.findUniqueOrThrow({ where: { id: orderId } });
+  if (file.size > MAX_DOCUMENT_BYTES) return fail("הקובץ גדול מ-10MB");
+  const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { travelers: { orderBy: { position: "asc" } } } });
+  const slots = travelerSlots(order);
+  const who = str(fd, "traveler");
+  const slot = slots.length === 1 ? slots[0] : slots.find((s) => String(s.no) === who);
+  if (!slot && who !== "ALL") return fail("יש לבחור של מי המסמך");
+  const data = Buffer.from(await file.arrayBuffer());
   await db.document.create({
     data: {
       orderId,
       kind,
       fileName: file.name,
-      mimeType: file.type || "application/octet-stream",
+      mimeType: detectFileType(data)?.mime ?? "application/octet-stream",
       size: file.size,
-      data: Buffer.from(await file.arrayBuffer()),
+      data,
+      travelerNo: slot?.no ?? null,
       uploadedById: user.id,
     },
   });
-  await logInteraction({ customerId: order.customerId, inquiryId: order.inquiryId, type: "DOCUMENT", direction: "IN", body: `התקבל מסמך: ${labelOf(DOCUMENT_KINDS, kind)} (${file.name}) להזמנה #${order.number}`, authorId: user.id });
+  await logInteraction({ customerId: order.customerId, inquiryId: order.inquiryId, type: "DOCUMENT", direction: "IN", body: `התקבל מסמך: ${labelOf(DOCUMENT_KINDS, kind)} (${slot ? slot.name : "כל הנוסעים"} · ${file.name}) להזמנה #${order.number}`, authorId: user.id });
   revalidatePath(`/customers/${order.customerId}`);
   revalidatePath("/control");
   return ok("המסמך הועלה");
 }
 
 export async function deleteDocument(_: ActionState, fd: FormData): Promise<ActionState> {
-  await requireUser();
-  const doc = await db.document.delete({ where: { id: str(fd, "id")! }, include: { order: true } });
+  const user = await requireUser();
+  const doc = await db.document.delete({ where: { id: str(fd, "id")! }, select: { kind: true, fileName: true, order: true } });
+  await logInteraction({ customerId: doc.order.customerId, inquiryId: doc.order.inquiryId, type: "DOCUMENT", body: `נמחק מסמך: ${labelOf(DOCUMENT_KINDS, doc.kind)} (${doc.fileName}) מהזמנה #${doc.order.number}`, authorId: user.id });
   revalidatePath(`/customers/${doc.order.customerId}`);
+  revalidatePath("/control");
+  return ok();
+}
+
+/** A rep checked a file the customer sent: approve it, or ask for it again with a reason the customer will see. */
+export async function reviewDocument(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const approve = str(fd, "decision") === "APPROVED";
+  const reason = str(fd, "reason")?.slice(0, 300) ?? null;
+  if (!approve && !reason) return fail("יש לכתוב ללקוח מה לתקן");
+  const doc = await db.document.update({
+    where: { id: str(fd, "id")! },
+    data: { status: approve ? "APPROVED" : "REJECTED", rejectReason: approve ? null : reason },
+    select: { fileName: true, order: true },
+  });
+  await logInteraction({ customerId: doc.order.customerId, inquiryId: doc.order.inquiryId, type: "DOCUMENT", body: approve ? `אושר מסמך: ${doc.fileName}` : `נדחה מסמך: ${doc.fileName}. ${reason}`, authorId: user.id });
+  revalidatePath(`/customers/${doc.order.customerId}`);
+  revalidatePath("/control");
+  return ok();
+}
+
+// ── Personal upload link ──
+
+export async function createUploadLinkAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const orderId = str(fd, "orderId")!;
+  try {
+    await ensureUploadLink(orderId, user.id);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "שגיאה ביצירת הקישור");
+  }
+  const { customerId } = await db.order.findUniqueOrThrow({ where: { id: orderId }, select: { customerId: true } });
+  revalidatePath(`/customers/${customerId}`);
+  return ok();
+}
+
+export async function sendUploadLinkAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const orderId = str(fd, "orderId")!;
+  const error = await sendUploadLink(orderId, user);
+  const { customerId } = await db.order.findUniqueOrThrow({ where: { id: orderId }, select: { customerId: true } });
+  revalidatePath(`/customers/${customerId}`);
+  return error ? fail(error) : ok("הקישור נשלח בווצאפ");
+}
+
+export async function cancelUploadLinkAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  await requireUser();
+  const link = await db.uploadLink.delete({ where: { orderId: str(fd, "orderId")! }, select: { order: { select: { customerId: true } } } });
+  revalidatePath(`/customers/${link.order.customerId}`);
   return ok();
 }
 
@@ -135,8 +189,6 @@ export async function saveTrip(_: ActionState, fd: FormData): Promise<ActionStat
     url: str(fd, "url"),
     detailsMessage: str(fd, "detailsMessage"),
     active: str(fd, "active") !== "no",
-    // Only sent by the edit form (TripTermsFields)
-    ...(fd.has("checkoutTerms") ? { checkoutTerms: parseAgreements((parseJson(str(fd, "checkoutTerms")) as { list?: unknown } | null)?.list) as unknown as Prisma.InputJsonValue } : {}),
   };
   if (!data.internalName) return fail("יש להזין שם פנימי");
   if (id) await db.trip.update({ where: { id }, data });
@@ -150,26 +202,15 @@ export async function saveDeparture(_: ActionState, fd: FormData): Promise<Actio
   const id = str(fd, "id");
   const startDate = parseLocalInput(str(fd, "startDate"));
   if (!startDate) return fail("יש לבחור תאריך יציאה");
-  const checkout = parseCheckout(parseJson(str(fd, "checkout")));
-  checkout.thankYouUrl = safeUrl(checkout.thankYouUrl);
-  checkout.payments.summaryText = cleanHtml(checkout.payments.summaryText);
-  for (const f of [checkout.outbound, checkout.inbound]) f.image = safeUrl(f.image);
   const data = {
     tripId: str(fd, "tripId")!,
     startDate,
     endDate: parseLocalInput(str(fd, "endDate")),
     capacity: int(fd, "capacity") ?? 20,
     price: int(fd, "price") ?? 0,
-    // What the website's dates table shows
-    showOnSite: bool(fd, "showOnSite"),
     guideName: str(fd, "guideName"),
     guideNote: str(fd, "guideNote"),
-    // Only priced when the date offers lodging choices (as in WordPress)
-    singleSupplement: checkout.hotel ? checkout.singleSupplement : null,
     currency: ["₪", "$", "€"].includes(str(fd, "currency") ?? "") ? str(fd, "currency")! : "₪",
-    siteStatus: str(fd, "siteStatus"),
-    registerUrl: safeUrl(str(fd, "registerUrl")) || null,
-    checkout: checkout as unknown as Prisma.InputJsonValue,
   };
   const dep = id ? await db.departure.update({ where: { id }, data }) : await db.departure.create({ data });
   const status = str(fd, "status");
@@ -180,7 +221,6 @@ export async function saveDeparture(_: ActionState, fd: FormData): Promise<Actio
   }
   revalidatePath("/trips");
   revalidatePath(`/trips/${data.tripId}`);
-  revalidatePath("/website", "layout");
   return ok("התאריך נשמר");
 }
 
@@ -190,12 +230,4 @@ export async function completeDepartureAction(_: ActionState, fd: FormData): Pro
   const n = await completeDeparture(id, user.id);
   revalidatePath("/trips");
   return ok(`${n} הזמנות סומנו כ"חזר מטיול"`);
-}
-
-function parseJson(v: string | null | undefined): unknown {
-  try {
-    return v ? JSON.parse(v) : null;
-  } catch {
-    return null;
-  }
 }

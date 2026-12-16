@@ -8,6 +8,7 @@ export const NOTIFICATION_TYPES = [
   { key: "INBOUND_MESSAGE", label: "הודעה נכנסת מלקוח שלי", hint: "ווצאפ, SMS או מייל" },
   { key: "MISSED_CALL", label: "שיחה שלא נענתה / הודעה במוקד", hint: "לקוח שלי ניסה להשיג אותנו" },
   { key: "CUSTOMER_FORM", label: "לקוח מילא שאלון / קבע שיחה", hint: "שאלון מיון, קביעה או ביטול בקלנדלי" },
+  { key: "CUSTOMER_DOCUMENT", label: "לקוח העלה מסמכים", hint: "דרכון, ביטוח או טופס שנשלחו בקישור האישי" },
   { key: "NEW_ORDER", label: "הזמנה חדשה של לקוח שלי", hint: "רכישה באתר או הזמנה שנרשמה ע\"י אחר" },
 ] as const;
 
@@ -45,6 +46,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
     INBOUND_MESSAGE: "AWAY",
     MISSED_CALL: "AWAY",
     CUSTOMER_FORM: "DIGEST",
+    CUSTOMER_DOCUMENT: "DIGEST",
     NEW_ORDER: "INSTANT",
   },
 };
@@ -80,5 +82,6 @@ export const NOTIFICATION_ICONS: Record<string, string> = {
   INBOUND_MESSAGE: "message",
   MISSED_CALL: "phone",
   CUSTOMER_FORM: "note",
+  CUSTOMER_DOCUMENT: "note",
   NEW_ORDER: "receipt",
 };

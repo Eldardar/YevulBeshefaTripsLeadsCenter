@@ -73,13 +73,3 @@ textarea.input {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.35);
 }
-
-/* Website admin rich-text editor */
-.rich-editor:empty::before { content: attr(data-placeholder); color: #a1a1aa; }
-.rich-editor h3 { font-size: 1.1rem; font-weight: 700; margin: .4em 0; }
-.rich-editor h4 { font-size: 1rem; font-weight: 600; margin: .4em 0; }
-.rich-editor p { margin: .3em 0; }
-.rich-editor ul { list-style: disc; padding-inline-start: 1.4em; }
-.rich-editor ol { list-style: decimal; padding-inline-start: 1.4em; }
-.rich-editor a { color: #2563eb; text-decoration: underline; }
-.rich-editor img { max-width: 100%; }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { OrderTraveler } from "@prisma/client";
 import { GENDERS, ROOM_LEVELS, labelOf } from "@/lib/constants";
-import { ROOM_SIZES } from "@/lib/checkout";
+import { ROOM_SIZES } from "@/lib/travelers";
 import { formatDate, addDays } from "@/lib/time";
 import { Badge } from "@/components/ui";
 

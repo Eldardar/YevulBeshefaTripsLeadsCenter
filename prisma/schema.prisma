@@ -50,6 +50,7 @@ model User {
   notifications Notification[]
   oauthCodes    OAuthCode[]
   oauthTokens   OAuthToken[]
+  documentViews DocumentAccess[]
 }
 
 // In-app notification for a user; may also be delivered by email (immediately or in a daily digest)
@@ -57,7 +58,7 @@ model Notification {
   id          String    @id @default(cuid())
   userId      String
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // NEW_LEAD, CUSTOMER_ASSIGNED, TASK_ASSIGNED, TASK_DUE, INBOUND_MESSAGE, MISSED_CALL, CUSTOMER_FORM, NEW_ORDER
+  // NEW_LEAD, CUSTOMER_ASSIGNED, TASK_ASSIGNED, TASK_DUE, INBOUND_MESSAGE, MISSED_CALL, CUSTOMER_FORM, CUSTOMER_DOCUMENT, NEW_ORDER
   type        String
   title       String
   body        String    @default("")
@@ -453,7 +454,7 @@ model Trip {
   departures     Departure[]
   inquiries      Inquiry[]
 
-  // ---- Public website (earth-tours.co.il) ----
+  // ---- Public website: not used by the code for now, kept so the saved content isn't lost ----
   // URL: /trip/{slug}/ ; null = not on the website
   slug           String?       @unique
   published      Boolean       @default(false)
@@ -463,7 +464,7 @@ model Trip {
   cardText       String?
   cardImage      String?
   days           Int?
-  // Every trip-page section (banner, highlights, plan, characteristics, …) – see src/lib/site/types.ts
+  // Every trip-page section (banner, highlights, plan, characteristics, …)
   content        Json?
   seoTitle       String?
   seoDescription String?
@@ -474,6 +475,9 @@ model Trip {
   terms          SiteTerm[]
   testimonials   Testimonial[]
 }
+
+// The website models below (SiteTerm, Testimonial, SitePage, SiteMedia, SiteRedirect) are not used by the
+// code for now. They stay in the schema so a migration doesn't delete the saved content and images.
 
 // Website taxonomies: trip_type, trip_destination, trip_degree_effort, trip_time, trip_day, trip_tag (guides), lodging_tag
 model SiteTerm {
@@ -574,18 +578,19 @@ model Departure {
   createdAt  DateTime  @default(now())
   orders     Order[]
 
-  // ---- Public website departures table ----
-  showOnSite       Boolean @default(true)
-  guideName        String?
-  guideNote        String?
-  singleSupplement Int?
+  guideName String?
+  guideNote String?
   // ₪ / $ / €
-  currency         String  @default("₪")
+  currency  String  @default("₪")
+
+  // ---- Public website: not used by the code for now ----
+  showOnSite       Boolean @default(true)
+  singleSupplement Int?
   // Status text shown on the site ("ההרשמה החלה", "מקומות אחרונים"…); empty = from status
   siteStatus       String?
   // Registration link; empty = the site's own registration form (/checkout/)
   registerUrl      String?
-  // Online registration settings (rooms, flights, passport, payment split…): see src/lib/checkout.ts
+  // Online registration settings (rooms, flights, passport, payment split…)
   checkout         Json?
 
   @@index([startDate])
@@ -619,6 +624,7 @@ model Order {
   documents        Document[]
   payments         PaymentLink[]
   travelers        OrderTraveler[]
+  uploadLink       UploadLink?
 
   @@index([departureId])
   @@index([customerId])
@@ -737,8 +743,44 @@ model Document {
   data         Bytes
   uploadedById String?
   createdAt    DateTime @default(now())
+  // The traveler it belongs to: OrderTraveler.position + 1 (the rows themselves are recreated when the website
+  // resends an order), or 1..participants on orders without traveler rows. null = covers everyone on the order
+  travelerNo   Int?
+  // REP / CUSTOMER (sent through the personal upload link)
+  source       String   @default("REP")
+  // PENDING (waiting for a rep to check), APPROVED, REJECTED (the customer is asked to send it again)
+  status       String   @default("APPROVED")
+  rejectReason String?
+
+  accesses DocumentAccess[]
 
   @@index([orderId])
+}
+
+// Who opened a customer's document and when. Kept after the document is deleted.
+model DocumentAccess {
+  id         String    @id @default(cuid())
+  documentId String?
+  document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  orderId    String
+  kind       String
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt  DateTime  @default(now())
+
+  @@index([documentId, createdAt])
+  @@index([orderId, createdAt])
+}
+
+// Personal link (/upload/<token>) where a customer sends an order's documents. Upload only: it never shows files.
+model UploadLink {
+  id          String   @id @default(cuid())
+  orderId     String   @unique
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  token       String   @unique
+  expiresAt   DateTime
+  createdById String?
+  createdAt   DateTime @default(now())
 }
 
 // ───────────────────────── Marketing / settings ─────────────────────────

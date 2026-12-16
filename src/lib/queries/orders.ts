@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
+import { DOCUMENT_STATUS_SELECT } from "../documents";
 
 export type OrderFilters = { trip?: string; departure?: string; status?: string; channel?: string };
 
@@ -21,7 +22,7 @@ export function loadOrders(f: OrderFilters) {
       customer: true,
       createdBy: true,
       departure: { include: { trip: true } },
-      documents: { select: { kind: true } },
+      ...DOCUMENT_STATUS_SELECT,
     },
   });
 }

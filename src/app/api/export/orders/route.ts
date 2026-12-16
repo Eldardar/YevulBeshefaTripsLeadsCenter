@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { loadOrders } from "@/lib/queries/orders";
-import { DOCUMENT_KINDS, ORDER_CHANNELS, ORDER_STATUSES, REQUIRED_DOCUMENTS, labelOf } from "@/lib/constants";
+import { ORDER_CHANNELS, ORDER_STATUSES, labelOf } from "@/lib/constants";
+import { missingDocuments, missingLabel } from "@/lib/documents";
 import { formatDate, israelDateKey } from "@/lib/time";
 import { formatPhone } from "@/lib/phone";
 import { buildXlsx, xlsxResponse, type Column } from "@/lib/excel";
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
       balance: o.totalAmount - o.paidAmount,
       channel: labelOf(ORDER_CHANNELS, o.channel),
       status: labelOf(ORDER_STATUSES, o.status),
-      missing: REQUIRED_DOCUMENTS.filter((k) => !o.documents.some((d) => d.kind === k)).map((k) => labelOf(DOCUMENT_KINDS, k)).join(", "),
+      missing: missingDocuments(o).map(missingLabel).join(", "),
       special: o.specialRequests,
       rep: o.createdBy?.name ?? "",
       createdAt: formatDate(o.createdAt),

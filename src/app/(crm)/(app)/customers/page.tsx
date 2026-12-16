@@ -31,6 +31,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         owner: true,
         inquiries: { orderBy: { createdAt: "desc" }, take: 1, include: { trips: true } },
         tasks: { where: { status: "OPEN" }, orderBy: { dueAt: "asc" }, take: 1 },
+        // The latest unfinished website registration
+        checkouts: { where: { completedAt: null }, orderBy: { updatedAt: "desc" }, take: 1 },
       },
     }),
     db.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
@@ -130,6 +132,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               {customers.map((c) => {
                 const inq = c.inquiries[0];
                 const task = c.tasks[0];
+                const reg = c.checkouts[0];
                 return (
                   <tr key={c.id}>
                     <td className="text-zinc-400">{c.number}</td>
@@ -140,7 +143,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                     <td dir="ltr" className="text-right whitespace-nowrap">{formatPhone(c.mobile1)}</td>
                     <td>{c.city}</td>
                     <td>{inq ? <StatusBadge status={inq.status} withStage /> : <span className="text-zinc-400">—</span>}</td>
-                    <td className="max-w-48 text-xs text-zinc-600">{inq?.trips.map((t) => t.internalName).join(", ")}</td>
+                    <td className="max-w-48 text-xs text-zinc-600">
+                      {inq?.trips.map((t) => t.internalName).join(", ") || reg?.tripName}
+                      {reg?.departureDate && <div className="text-zinc-500">הרשמה באתר: {reg.tripName && (inq?.trips.length ?? 0) > 1 ? `${reg.tripName} · ` : ""}{reg.departureDate}</div>}
+                    </td>
                     <td className="whitespace-nowrap">{c.owner?.name ?? <span className="text-zinc-400">—</span>}</td>
                     <td className="whitespace-nowrap text-xs">{labelOf(LEAD_SOURCES, c.source)}</td>
                     <td className={`whitespace-nowrap text-xs ${task && task.dueAt < now ? "font-semibold text-red-600" : ""}`}>{task ? formatDateTime(task.dueAt) : ""}</td>

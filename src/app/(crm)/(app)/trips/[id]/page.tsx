@@ -8,7 +8,7 @@ import { departureStats } from "@/lib/queries/trips";
 import { Badge, Card, PageHeader, Stat } from "@/components/ui";
 import { ActionButton, ModalForm } from "@/components/client";
 import { completeDepartureAction, saveDeparture, saveTrip } from "@/app/actions/orders";
-import { DepartureFields, TripFields, TripTermsFields, depStatusColor } from "@/components/trips";
+import { DepartureFields, TripFields, depStatusColor } from "@/components/trips";
 
 export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -30,7 +30,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
         actions={
           isAdmin && (
             <>
-              <ModalForm trigger="עריכת טיול" title="עריכת טיול" action={saveTrip} wide><TripFields trip={trip} /><TripTermsFields terms={trip.checkoutTerms} /></ModalForm>
+              <ModalForm trigger="עריכת טיול" title="עריכת טיול" action={saveTrip} wide><TripFields trip={trip} /></ModalForm>
               <ModalForm trigger="+ תאריך חדש" triggerClass="btn-primary" title="תאריך יציאה חדש (מוצר חדש)" action={saveDeparture} wide><DepartureFields tripId={trip.id} /></ModalForm>
             </>
           )

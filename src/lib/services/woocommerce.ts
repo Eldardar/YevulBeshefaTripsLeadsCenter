@@ -4,6 +4,7 @@ import { intakeLead } from "./leads";
 import { cancelOrder, createOrder, syncDepartureStatus } from "./orders";
 import { logInteraction } from "./timeline";
 import { saveOrderTravelers } from "./travelers";
+import { findTripByName } from "./trips";
 import { DESTINATIONS } from "../constants";
 import { addDays, israelDateKey, israelTime } from "../time";
 import { travelersFromWooMeta } from "../travelers";
@@ -61,7 +62,7 @@ function guessDestination(name: string) {
 
 export async function resolveTrip(item: LineItem) {
   const name = item.name.trim();
-  const found = await db.trip.findFirst({ where: { OR: [{ internalName: name }, { publicName: name }] } });
+  const found = await findTripByName(name);
   if (found) return found;
   return db.trip.create({
     data: { internalName: name, publicName: name, destination: guessDestination(name), tripType: "TREKKING", effortLevel: "03" },

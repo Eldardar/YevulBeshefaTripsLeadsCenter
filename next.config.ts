@@ -9,13 +9,24 @@ const nextConfig: NextConfig = {
       { source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-ancestors 'self' ${embedOrigins}` }] },
       // The connector's approval screen must not be framed by another site
       { source: "/oauth/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }] },
+      // Personal upload links: not framed, not cached, and the address (it holds the token) isn't passed to other sites
+      {
+        source: "/upload/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
     ];
   },
-  // The website keeps WordPress-style URLs that end with "/"; src/middleware.ts normalizes slashes per host
+  // src/middleware.ts normalizes trailing slashes on pages and leaves /api/* alone (webhooks)
   skipTrailingSlashRedirect: true,
   images: { remotePatterns: [{ protocol: "https", hostname: "earth-tours.co.il" }] },
   experimental: {
+    // Documents are up to 10MB, plus the form around them. Middleware has its own limit and cuts longer bodies
     serverActions: { bodySizeLimit: "12mb" },
+    middlewareClientMaxBodySize: "12mb",
   },
 };
 

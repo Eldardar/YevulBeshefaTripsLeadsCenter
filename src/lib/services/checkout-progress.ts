@@ -9,6 +9,7 @@ import { travelersFromWooMeta } from "../travelers";
 import { intakeLead } from "./leads";
 import { logInteraction } from "./timeline";
 import { createTask } from "./tasks";
+import { findTripByName } from "./trips";
 import { customerName, notify } from "./notifications";
 import { handleWooOrder, parseDepartureDate, type WooOrder } from "./woocommerce";
 
@@ -40,11 +41,6 @@ export function stepFields(raw: unknown): Record<string, unknown> {
 
 const validToken = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_-]{8,100}$/.test(v) ? v : null);
 
-async function findTrip(name: string | null) {
-  if (!name) return null;
-  return db.trip.findFirst({ where: { OR: [{ internalName: name }, { publicName: name }] } });
-}
-
 async function findDeparture(tripId: string | undefined, date: Date | null) {
   if (!tripId || !date) return null;
   return db.departure.findFirst({ where: { tripId, startDate: { gte: date, lt: addDays(date, 1) } }, orderBy: { createdAt: "asc" } });
@@ -65,7 +61,7 @@ export async function recordCheckoutStep(body: Record<string, unknown>) {
 
   let customerId = existing?.customerId ?? null;
   let inquiryId = existing?.inquiryId ?? null;
-  const trip = await findTrip(tripName || existing?.tripName || null);
+  const trip = await findTripByName(tripName || existing?.tripName || null);
   const dep = await findDeparture(trip?.id, parseDepartureDate(departureDate || existing?.departureDate || null));
 
   const phone = f("billing_phone");
@@ -103,6 +99,19 @@ export async function recordCheckoutStep(body: Record<string, unknown>) {
     customerId = customer.id;
     inquiryId = inquiry.id;
     opened = true;
+  }
+
+  // The trip became known only after the lead was opened (e.g. it was added to the CRM meanwhile)
+  if (!opened && inquiryId && trip && existing?.tripId !== trip.id) {
+    await db.inquiry.update({ where: { id: inquiryId }, data: { trips: { connect: { id: trip.id } } } });
+  }
+
+  // The date goes on the inquiry once, when it is first reported: a rep's later edit isn't overwritten
+  if (inquiryId && departureDate && (opened || existing?.departureDate !== departureDate)) {
+    const inq = await db.inquiry.findUnique({ where: { id: inquiryId }, select: { specificDates: true } });
+    if (inq && !inq.specificDates?.includes(departureDate)) {
+      await db.inquiry.update({ where: { id: inquiryId }, data: { specificDates: [inq.specificDates?.trim(), departureDate].filter(Boolean).join(", ") } });
+    }
   }
 
   // The buyer's own extra details (contact for emergencies, second phone / email): fill what's missing

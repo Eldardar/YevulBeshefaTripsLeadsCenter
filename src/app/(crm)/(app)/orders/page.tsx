@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { DOCUMENT_KINDS, ORDER_CHANNELS, ORDER_STATUSES, REQUIRED_DOCUMENTS, labelOf } from "@/lib/constants";
+import { ORDER_CHANNELS, ORDER_STATUSES, labelOf } from "@/lib/constants";
+import { missingDocuments, missingLabel } from "@/lib/documents";
 import { formatDate } from "@/lib/time";
 import { formatPhone } from "@/lib/phone";
 import { loadOrders, type OrderFilters } from "@/lib/queries/orders";
@@ -64,7 +65,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             </thead>
             <tbody>
               {orders.map((o) => {
-                const missing = REQUIRED_DOCUMENTS.filter((k) => !o.documents.some((d) => d.kind === k));
+                const missing = missingDocuments(o);
                 return (
                   <tr key={o.id}>
                     <td className="text-zinc-400">{o.number}</td>
@@ -78,7 +79,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     <td className={o.paidAmount < o.totalAmount ? "text-amber-700" : ""}>₪{o.paidAmount.toLocaleString("he-IL")}</td>
                     <td className="text-xs whitespace-nowrap">{labelOf(ORDER_CHANNELS, o.channel)}</td>
                     <td><Badge color={o.status === "CANCELED" ? "red" : o.status === "COMPLETED" ? "violet" : o.status === "PENDING" ? "amber" : "emerald"}>{labelOf(ORDER_STATUSES, o.status)}</Badge></td>
-                    <td className="text-xs text-red-600">{o.status === "CANCELED" ? "" : missing.map((k) => labelOf(DOCUMENT_KINDS, k)).join(", ")}</td>
+                    <td className="text-xs text-red-600">{o.status === "CANCELED" ? "" : missing.map(missingLabel).join(", ")}</td>
                     <td className="max-w-48 text-xs">{o.specialRequests}</td>
                   </tr>
                 );

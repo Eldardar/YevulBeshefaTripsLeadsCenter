@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import {
-  ACCOMMODATION, AGE_GROUPS, ANIMAL_RIDING, CALL_OUTCOMES, DESTINATIONS, DOCUMENT_KINDS, EFFORT_LEVELS, FAMILY_AUDIENCE, FLIGHT_BOOKING,
-  FOOD_PREFERENCES, GENDERS, HOW_HEARD, LEAD_SOURCES, ORDER_CHANNELS, ORDER_STATUSES, REQUIRED_DOCUMENTS, SEA_ACTIVITIES, STAGES, STATUSES, TRIP_TYPES, labelOf,
+  ACCOMMODATION, AGE_GROUPS, ANIMAL_RIDING, CALL_OUTCOMES, DESTINATIONS, EFFORT_LEVELS, FAMILY_AUDIENCE, FLIGHT_BOOKING,
+  FOOD_PREFERENCES, GENDERS, HOW_HEARD, LEAD_SOURCES, ORDER_CHANNELS, ORDER_STATUSES, SEA_ACTIVITIES, STAGES, STATUSES, TRIP_TYPES, labelOf,
 } from "@/lib/constants";
-import { formatDate, formatDateTime, toDateInput, addDays, relativeTime } from "@/lib/time";
+import { formatDate, formatDateTime, toDateInput, addDays } from "@/lib/time";
 import { formatPhone, telLink, whatsappLink } from "@/lib/phone";
 import { ageFromBirthYear } from "@/lib/age";
 import { Badge, Card, CheckGroup, Empty, Field, Select, TabLinks } from "@/components/ui";
@@ -23,8 +23,10 @@ import {
   openInquiry, reassign, removeCustomerFromList, sendMessageAction, sendWhatsappTemplateAction, unlinkCustomer, updateConsent, updateContact, updateInquiryFields, updateProfile,
   updateTravelerDetails,
 } from "@/app/actions/customers";
+import { RegistrationDetails, registrationDates } from "@/components/customer/registration";
+import { ORDER_DOCUMENT_SELECT, OrderDocuments } from "@/components/customer/documents";
 import { TravelersTable, passportProblem } from "@/components/customer/travelers";
-import { createOrderAction, createPaymentLinkAction, deleteDocument, updateOrderAction, uploadDocument } from "@/app/actions/orders";
+import { createOrderAction, createPaymentLinkAction, updateOrderAction } from "@/app/actions/orders";
 import { icreditEnabled } from "@/lib/payments/icredit";
 
 function folderPaths(folders: { id: string; name: string; parentId: string | null }[]) {
@@ -55,7 +57,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         orderBy: { createdAt: "desc" },
         include: {
           departure: { include: { trip: true } },
-          documents: { select: { id: true, kind: true, fileName: true, size: true, createdAt: true } },
+          documents: { select: ORDER_DOCUMENT_SELECT, orderBy: { createdAt: "asc" } },
+          uploadLink: true,
           payments: { orderBy: { createdAt: "desc" } },
           travelers: { orderBy: { position: "asc" } },
         },
@@ -94,6 +97,10 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const repOpts = reps.map((r) => ({ id: r.id, name: r.name }));
 
   const current = customer.inquiries.find((i) => !i.closedAt) ?? customer.inquiries[0];
+  // Unfinished website registrations, the latest try for each trip and date
+  const registrations = customer.checkouts.filter((p, i, all) => (p.tripName || p.departureDate) && all.findIndex((x) => x.tripName === p.tripName && x.departureDate === p.departureDate) === i);
+  const regDepartureIds = customer.checkouts.flatMap((p) => (p.departureId ? [p.departureId] : []));
+  const regEnds = new Map((regDepartureIds.length ? await db.departure.findMany({ where: { id: { in: regDepartureIds } }, select: { id: true, endDate: true } }) : []).map((d) => [d.id, d.endDate]));
   const openTasks = customer.tasks.filter((t) => t.status === "OPEN");
   const base = `/customers/${id}`;
   const age = ageFromBirthYear(customer.birthYear);
@@ -185,6 +192,17 @@ export default async function CustomerPage({ params, searchParams }: { params: P
               <span className="text-xs">מקור: {labelOf(LEAD_SOURCES, customer.source)}</span>
               <span className="text-xs">נוצר {formatDate(customer.createdAt)}</span>
             </div>
+            {registrations.length > 0 && (
+              <div className="mt-2 space-y-0.5 text-sm">
+                {registrations.map((p) => (
+                  <div key={p.id} className="flex flex-wrap items-center gap-x-2">
+                    <span className="text-zinc-500">התחיל/ה הרשמה לטיול:</span>
+                    <span className="font-medium">{p.tripName || "לא ידוע"}</span>
+                    {p.departureDate && <Badge color="amber">{registrationDates(p.departureDate, regEnds.get(p.departureId ?? ""))}</Badge>}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="w-56">
             <label className="label">נציג מטפל</label>
@@ -303,15 +321,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             {customer.checkouts.length > 0 && (
               <Card title="הרשמה באתר שלא הושלמה">
                 <ul className="space-y-2 text-sm">
-                  {customer.checkouts.map((p) => (
-                    <li key={p.id} className="rounded-lg border border-amber-200 bg-amber-50 p-2">
-                      <div className="font-medium">{[p.tripName, p.departureDate].filter(Boolean).join(" · ") || "טיול"}</div>
-                      <div className="text-xs text-zinc-600">
-                        נעצר/ה ב: {p.stepLabel || `שלב ${p.step}`} · עודכן {relativeTime(p.updatedAt)}
-                        {p.followUpAt && " · נפתחה תזכורת פולואפ"}
-                      </div>
-                    </li>
-                  ))}
+                  {customer.checkouts.map((p) => <RegistrationDetails key={p.id} progress={p} endDate={regEnds.get(p.departureId ?? "")} />)}
                 </ul>
               </Card>
             )}
@@ -605,7 +615,6 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             </Card>
           )}
           {customer.orders.map((o) => {
-            const missing = REQUIRED_DOCUMENTS.filter((k) => !o.documents.some((d) => d.kind === k));
             return (
               <Card
                 key={o.id}
@@ -623,28 +632,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                     <Field label="בקשות מיוחדות" className="sm:col-span-3"><textarea name="specialRequests" defaultValue={o.specialRequests ?? ""} className="input" /></Field>
                     <div className="sm:col-span-3 flex justify-end"><SubmitButton className="btn-secondary">עדכון הזמנה</SubmitButton></div>
                   </ActionForm>
-                  <div>
-                    <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                      מסמכים
-                      {missing.length > 0 && o.status !== "CANCELED" ? <Badge color="red">חסרים: {missing.map((k) => labelOf(DOCUMENT_KINDS, k)).join(", ")}</Badge> : <Badge color="emerald">כל המסמכים התקבלו</Badge>}
-                    </div>
-                    <ul className="mb-3 space-y-1 text-sm">
-                      {o.documents.map((d) => (
-                        <li key={d.id} className="flex items-center gap-2 rounded-md bg-zinc-50 px-2 py-1">
-                          <Badge>{labelOf(DOCUMENT_KINDS, d.kind)}</Badge>
-                          <a href={`/api/documents/${d.id}`} className="truncate link" target="_blank" rel="noreferrer">{d.fileName}</a>
-                          <span className="text-xs text-zinc-400">{Math.ceil(d.size / 1024)}KB · {formatDate(d.createdAt)}</span>
-                          <span className="ms-auto"><ActionButton action={deleteDocument} fields={{ id: d.id }} className="btn-ghost btn-sm text-zinc-400" confirm="למחוק את המסמך?">×</ActionButton></span>
-                        </li>
-                      ))}
-                    </ul>
-                    <ActionForm action={uploadDocument} className="flex flex-wrap items-end gap-2" resetOnSuccess>
-                      <input type="hidden" name="orderId" value={o.id} />
-                      <select name="kind" className="input w-auto">{DOCUMENT_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select>
-                      <input type="file" name="file" className="text-sm" required />
-                      <SubmitButton className="btn-secondary btn-sm" pendingText="מעלה…">העלאה</SubmitButton>
-                    </ActionForm>
-                  </div>
+                  <OrderDocuments order={o} />
                 </div>
                 {o.travelers.length > 0 && (
                   <div className="mt-4 border-t border-zinc-100 pt-3">

@@ -2,6 +2,6 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "crm", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3000, "url": "http://crm.localhost:3000" },
-    { "name": "crm-alt", "runtimeExecutable": "sh", "runtimeArgs": ["-c", "WEBSITE_ENABLED=1 npx next dev -p 3005"], "port": 3005, "url": "http://crm.localhost:3005" }
+    { "name": "crm-alt", "runtimeExecutable": "npx", "runtimeArgs": ["next", "dev", "-p", "3005"], "port": 3005, "url": "http://crm.localhost:3005" }
   ]
 }

@@ -1,17 +1,17 @@
 import { headers } from "next/headers";
 
-// Light abuse protection for public forms: per-IP sliding window, in memory (single instance).
+// Light abuse protection for public forms: sliding window per key (an IP, an upload link), in memory (single instance).
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_PER_WINDOW = 5;
 const hits = new Map<string, number[]>();
 
-export function rateLimited(ip: string) {
+export function rateLimited(key: string, max = MAX_PER_WINDOW) {
   const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  const recent = (hits.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
   recent.push(now);
-  hits.set(ip, recent);
+  hits.set(key, recent);
   if (hits.size > 5000) for (const [k, v] of hits) if (v.every((t) => now - t >= WINDOW_MS)) hits.delete(k);
-  return recent.length > MAX_PER_WINDOW;
+  return recent.length > max;
 }
 
 export async function clientIp() {
