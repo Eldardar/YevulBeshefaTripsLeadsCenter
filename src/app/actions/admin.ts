@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { bool, fail, int, ok, str, strs, type ActionState } from "@/lib/action";
 import { getSettings, saveSettings, type Settings } from "@/lib/settings";
+import { disconnectAll } from "@/lib/services/oauth";
 import { customerKeys, phoneKey } from "@/lib/phone";
 import { logInteraction } from "@/lib/services/timeline";
 import { scheduleMessage, renderForCustomer } from "@/lib/services/outbound";
@@ -31,6 +32,7 @@ export async function saveUser(_: ActionState, fd: FormData): Promise<ActionStat
   if (clash && clash.id !== id) return fail("מייל זה כבר בשימוש");
   if (id) {
     await db.user.update({ where: { id }, data: { ...data, ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}) } });
+    if (password) await disconnectAll(id);
   } else {
     if (!password || password.length < 8) return fail("יש להגדיר סיסמה ראשונית (8 תווים לפחות)");
     await db.user.create({ data: { ...data, passwordHash: await bcrypt.hash(password, 10) } });

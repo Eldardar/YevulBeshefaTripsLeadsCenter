@@ -5,7 +5,11 @@ const embedOrigins = process.env.EMBED_ALLOWED_ORIGINS ?? "https://earth-tours.c
 
 const nextConfig: NextConfig = {
   async headers() {
-    return [{ source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-ancestors 'self' ${embedOrigins}` }] }];
+    return [
+      { source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-ancestors 'self' ${embedOrigins}` }] },
+      // The connector's approval screen must not be framed by another site
+      { source: "/oauth/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }] },
+    ];
   },
   // The website keeps WordPress-style URLs that end with "/"; src/middleware.ts normalizes slashes per host
   skipTrailingSlashRedirect: true,

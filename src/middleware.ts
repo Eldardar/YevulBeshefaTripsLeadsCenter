@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/login", "/embed", "/api/webhooks", "/api/cron", "/api/health", "/media/"];
+// The Claude connector (/api/mcp) and its OAuth endpoints check access themselves
+const PUBLIC = ["/login", "/embed", "/api/webhooks", "/api/cron", "/api/health", "/media/", "/api/mcp", "/api/oauth/", "/oauth/authorize", "/.well-known/oauth-"];
 
 // One deployment, two front doors, decided by the host:
 //   crm.<domain>          → the CRM (crm.earth-tours.co.il; locally http://crm.localhost:3000)

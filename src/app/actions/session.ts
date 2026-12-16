@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { createSession, destroySession, requireUser } from "@/lib/auth";
 import { fail, ok, str, type ActionState } from "@/lib/action";
+import { disconnectAll, safeNext } from "@/lib/services/oauth";
 
 export async function login(_: ActionState, fd: FormData): Promise<ActionState> {
   const email = str(fd, "email")?.toLowerCase();
@@ -15,7 +16,7 @@ export async function login(_: ActionState, fd: FormData): Promise<ActionState> 
   if (!user || !user.active || !(await bcrypt.compare(password, user.passwordHash))) return fail("פרטי התחברות שגויים");
   await createSession(user.id);
   await db.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } });
-  redirect("/");
+  redirect(safeNext(str(fd, "next")));
 }
 
 export async function logout() {
@@ -50,5 +51,13 @@ export async function changePassword(_: ActionState, fd: FormData): Promise<Acti
   if (!current || !next || next.length < 8) return fail("סיסמה חדשה חייבת להכיל לפחות 8 תווים");
   if (!(await bcrypt.compare(current, user.passwordHash))) return fail("הסיסמה הנוכחית שגויה");
   await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 10) } });
+  await disconnectAll(user.id);
   return ok("הסיסמה עודכנה");
+}
+
+export async function disconnectConnector(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  await disconnectAll(user.id, str(fd, "clientId") ?? undefined);
+  revalidatePath("/account");
+  return ok("החיבור נותק");
 }

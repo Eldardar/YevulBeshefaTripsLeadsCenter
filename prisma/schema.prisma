@@ -48,6 +48,8 @@ model User {
   ordersCreated Order[]
   outbound      OutboundMessage[]
   notifications Notification[]
+  oauthCodes    OAuthCode[]
+  oauthTokens   OAuthToken[]
 }
 
 // In-app notification for a user; may also be delivered by email (immediately or in a daily digest)
@@ -765,4 +767,44 @@ model WebhookLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// ───────────────────────── Claude connector (OAuth) ─────────────────────────
+// Sign-in of the read-only MCP connector (src/app/api/mcp). Codes and tokens are stored only as SHA-256 hashes.
+
+model OAuthClient {
+  id           String       @id
+  name         String
+  redirectUris String[]
+  createdAt    DateTime     @default(now())
+  codes        OAuthCode[]
+  tokens       OAuthToken[]
+}
+
+model OAuthCode {
+  codeHash      String      @id
+  clientId      String
+  client        OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redirectUri   String
+  codeChallenge String
+  expiresAt     DateTime
+
+  @@index([userId])
+}
+
+model OAuthToken {
+  id        String      @id @default(cuid())
+  tokenHash String      @unique
+  // ACCESS, REFRESH
+  kind      String
+  clientId  String
+  client    OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+
+  @@index([userId])
 }

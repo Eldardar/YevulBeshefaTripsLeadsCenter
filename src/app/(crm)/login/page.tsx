@@ -2,11 +2,14 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { ActionForm, SubmitButton } from "@/components/client";
 import { login } from "@/app/actions/session";
+import { safeNext } from "@/lib/services/oauth";
 
 export const metadata = { title: "התחברות" };
 
-export default async function LoginPage() {
-  if (await getCurrentUser()) redirect("/");
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const { next } = await searchParams;
+  const target = safeNext(next);
+  if (await getCurrentUser()) redirect(target);
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 via-white to-amber-50 p-4">
       <div className="w-full max-w-sm">
@@ -16,6 +19,7 @@ export default async function LoginPage() {
           <p className="mt-1 text-sm text-zinc-500">מערכת ניהול לידים, פניות והזמנות</p>
         </div>
         <ActionForm action={login} className="card space-y-4 p-6">
+          {target !== "/" && <input type="hidden" name="next" value={target} />}
           <div>
             <label className="label" htmlFor="email">מייל</label>
             <input id="email" name="email" type="email" required autoComplete="username" className="input" dir="ltr" />
