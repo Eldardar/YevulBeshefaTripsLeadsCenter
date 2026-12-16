@@ -244,12 +244,8 @@ if ( ! function_exists( 'earth_crm_checkout_send' ) ) {
 				label = li ? li.textContent.replace(/\s+/g, ' ').trim() : '';
 			}
 		}
-		// Step 1 has two parts: the contact details are done once the second part opens
-		if (step === 1) {
-			var part = document.querySelector('.form-setep-1-part-1.active');
-			if (!part) return null;
-		}
-		return step ? { step: step, label: label } : null;
+		// Nothing is sent while step 1 is open: its contact details go out with step 2, after "המשך"
+		return step > 1 ? { step: step, label: label } : null;
 	}
 	function send(c) {
 		var body = JSON.stringify({ token: token, nonce: cfg.nonce, step: c.step, stepLabel: c.label, fields: fields() });

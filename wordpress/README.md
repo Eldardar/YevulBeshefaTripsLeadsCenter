@@ -33,7 +33,7 @@ The old Smoove iframe HTML is still stored in each product's iframe field (unuse
 ## Trip registration (checkout) → CRM
 Part of `crm-integration.php`, using the same CRM address and API key (הגדרות → CRM, which also shows the last result):
 - A script on the checkout page reports each step the visitor moves on to (it watches which `#book_form_N` is shown;
-  step 1 counts once its second part opens) to `admin-ajax.php?action=earth_crm_checkout_step`, which adds the trip
+  nothing is sent from step 1 until "המשך" opens step 2, which carries the contact details) to `admin-ajax.php?action=earth_crm_checkout_step`, which adds the trip
   and date from the cart and forwards to the CRM's `/api/webhooks/checkout`. Passport fields are never sent with a step.
 - The registration's token goes into a hidden `earth_crm_token` field and is saved on the order (`_earth_crm_token`).
 - The order (with all traveler meta, passports included) is sent on `woocommerce_checkout_update_order_meta`
