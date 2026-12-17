@@ -63,7 +63,7 @@ export async function sendUploadLink(orderId: string, user: User): Promise<strin
   }
   // Outside the 24h window WhatsApp accepts only approved templates
   if (whatsappEnabled() && !(await whatsappWindowOpen(order.customerId))) {
-    return "חלון השיחה בווצאפ סגור (הלקוח לא כתב ב-24 השעות האחרונות). הקישור מוכן בכרטיס ההזמנה: אפשר להעתיק ולשלוח אותו בדרך אחרת";
+    return "חלון השיחה בווצאפ סגור (הלקוח לא כתב ב-24 השעות האחרונות). הקישור מוכן בלשונית המסמכים בכרטיס הלקוח: אפשר להעתיק ולשלוח אותו בדרך אחרת";
   }
   const trip = order.departure.trip.publicName ?? order.departure.trip.internalName;
   const body = await renderForCustomer(
@@ -119,7 +119,7 @@ export async function saveCustomerDocument(input: { token: string; kind: string;
 
   // One notification for a batch of files
   const userId = order.customer.ownerId ?? order.createdById;
-  const link = `/customers/${order.customerId}?tab=orders`;
+  const link = `/customers/${order.customerId}?tab=documents`;
   const recent = userId && (await db.notification.findFirst({ where: { userId, type: "CUSTOMER_DOCUMENT", link, readAt: null, createdAt: { gte: new Date(Date.now() - NOTIFY_EVERY_MS) } }, select: { id: true } }));
   if (!recent) {
     await notify({

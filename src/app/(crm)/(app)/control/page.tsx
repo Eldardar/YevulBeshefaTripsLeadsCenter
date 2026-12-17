@@ -313,7 +313,7 @@ async function Docs({ now }: { now: Date }) {
               const daysLeft = Math.ceil((o.departure.startDate.getTime() - now.getTime()) / 86400000);
               return (
                 <tr key={o.id}>
-                  <td><Link href={`/customers/${o.customerId}?tab=orders`} className="link">{o.customer.firstName} {o.customer.lastName}</Link></td>
+                  <td><Link href={`/customers/${o.customerId}?tab=documents`} className="link">{o.customer.firstName} {o.customer.lastName}</Link></td>
                   <td>{o.departure.trip.internalName}</td>
                   <td>{formatDate(o.departure.startDate)}</td>
                   <td className={daysLeft <= 14 ? "font-semibold text-red-600" : ""}>{daysLeft}</td>

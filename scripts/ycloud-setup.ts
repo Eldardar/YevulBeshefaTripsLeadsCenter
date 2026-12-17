@@ -16,7 +16,7 @@ const BASE = "https://api.ycloud.com/v2";
 const ENV_FILE = ".env";
 const EVENTS = ["whatsapp.inbound_message.received", "whatsapp.message.updated", "whatsapp.smb.message.echoes", "whatsapp.smb.history"];
 const toRailway = process.argv.includes("--railway");
-const WEBHOOK_URL = process.env.YCLOUD_WEBHOOK_URL ?? "https://crm.earth-tours.co.il/api/webhooks/ycloud";
+const WEBHOOK_URL = process.env.YCLOUD_WEBHOOK_URL ?? "https://yevulbeshefatripsleadscenter-production.up.railway.app/api/webhooks/ycloud";
 
 const mask = (s: string) => (s.length > 8 ? `${s.slice(0, 4)}…${s.slice(-2)}` : "…");
 

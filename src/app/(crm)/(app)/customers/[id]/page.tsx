@@ -165,6 +165,31 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   );
   const timelineItems = sp.view === "important" ? customer.interactions.filter((i) => i.important) : sp.view && sp.view !== "all" ? customer.interactions.filter((i) => i.type === sp.view) : customer.interactions;
 
+  const newOrderForm = (
+    <ModalForm trigger="+ הזמנה ידנית" triggerClass="btn-primary" title="יצירת הזמנה ידנית" action={createOrderAction} submitText="יצירת הזמנה" wide>
+      <input type="hidden" name="customerId" value={customer.id} />
+      <Field label="טיול ותאריך">
+        <select name="departureId" className="input" required defaultValue="">
+          <option value="" disabled>בחירה…</option>
+          {departures.map((d) => {
+            const taken = d.orders.reduce((s, o) => s + o.participants, 0);
+            return <option key={d.id} value={d.id}>{d.trip.internalName} · {formatDate(d.startDate)} · ₪{d.price.toLocaleString("he-IL")} · נותרו {d.capacity - taken}</option>;
+          })}
+        </select>
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="משתתפים"><input type="number" name="participants" defaultValue={1} min={1} className="input" /></Field>
+        <Field label="סכום כולל (₪)" hint="ריק = מחיר × משתתפים"><input name="totalAmount" className="input" inputMode="numeric" /></Field>
+        <Field label="שולם (₪)"><input name="paidAmount" className="input" inputMode="numeric" defaultValue={0} /></Field>
+        <Field label="ערוץ"><Select name="channel" options={ORDER_CHANNELS} defaultValue="PHONE" /></Field>
+        <Field label="סטטוס"><Select name="status" options={ORDER_STATUSES.filter((s) => s.key !== "COMPLETED")} defaultValue="CONFIRMED" /></Field>
+      </div>
+      <Field label="שמות המשתתפים"><textarea name="participantNames" className="input" /></Field>
+      <Field label="בקשות מיוחדות (לינה, מזון, הגעה…)"><textarea name="specialRequests" className="input" /></Field>
+    </ModalForm>
+  );
+  const pendingDocuments = customer.orders.reduce((n, o) => n + o.documents.filter((d) => d.status === "PENDING").length, 0);
+
   return (
     <WaPanelProvider initialOpen={sp.wa === "1" && !!customer.mobile1}>
     <div className="space-y-4">
@@ -285,6 +310,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         tabs={[
           { key: "overview", label: "ציר התקשרות", href: base },
           { key: "profile", label: "פרטים ואפיון", href: `${base}?tab=profile` },
+          {
+            key: "documents",
+            label: <>מסמכים ({customer.orders.reduce((n, o) => n + o.documents.length, 0)}){pendingDocuments > 0 && <span className="ms-1"><Badge color="amber">{pendingDocuments} לבדיקה</Badge></span>}</>,
+            href: `${base}?tab=documents`,
+          },
           { key: "inquiries", label: `פניות (${customer.inquiries.length})`, href: `${base}?tab=inquiries` },
           { key: "WHATSAPP", label: `ווצאפ (${countType("WHATSAPP")})`, href: `${base}?tab=WHATSAPP` },
           { key: "SMS", label: `SMS (${countType("SMS")})`, href: `${base}?tab=SMS` },
@@ -570,31 +600,40 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </Card>
       )}
 
+      {/* ── Documents ── */}
+      {tab === "documents" && (
+        <div className="space-y-4">
+          {customer.orders.length === 0 && (
+            <Card title="מסמכים">
+              <p className="mb-3 text-sm text-zinc-600">כדי לקבל מהלקוח צילום דרכון, טופס תיאום ציפיות וביטוח נסיעות צריך קודם הזמנה לטיול. אחרי שתיווצר הזמנה יופיעו כאן קישור ההעלאה והקבצים.</p>
+              {newOrderForm}
+            </Card>
+          )}
+          {customer.orders.map((o) => (
+            <Card key={o.id} title={<span className="flex flex-wrap items-center gap-2">{o.departure.trip.internalName} · {formatDate(o.departure.startDate)} · הזמנה #{o.number} <Badge color={o.status === "CANCELED" ? "red" : o.status === "COMPLETED" ? "violet" : o.status === "PENDING" ? "amber" : "emerald"}>{labelOf(ORDER_STATUSES, o.status)}</Badge></span>}>
+              <OrderDocuments order={o} />
+            </Card>
+          ))}
+          {customer.travels.length > 0 && (
+            <Card title="נוסע/ת בהזמנות של לקוחות אחרים">
+              <p className="mb-2 text-sm text-zinc-600">המסמכים של הטיולים האלה נמצאים בכרטיס של מי שהזמין:</p>
+              <ul className="space-y-1 text-sm">
+                {customer.travels.map((t) => (
+                  <li key={t.id}>
+                    {t.order.departure.trip.internalName} · {formatDate(t.order.departure.startDate)} · <Link href={`/customers/${t.order.customerId}?tab=documents`} className="link">{t.order.customer.firstName} {t.order.customer.lastName}</Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
+      )}
+
       {/* ── Orders ── */}
       {tab === "orders" && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <ModalForm trigger="+ הזמנה ידנית" triggerClass="btn-primary" title="יצירת הזמנה ידנית" action={createOrderAction} submitText="יצירת הזמנה" wide>
-              <input type="hidden" name="customerId" value={customer.id} />
-              <Field label="טיול ותאריך">
-                <select name="departureId" className="input" required defaultValue="">
-                  <option value="" disabled>בחירה…</option>
-                  {departures.map((d) => {
-                    const taken = d.orders.reduce((s, o) => s + o.participants, 0);
-                    return <option key={d.id} value={d.id}>{d.trip.internalName} · {formatDate(d.startDate)} · ₪{d.price.toLocaleString("he-IL")} · נותרו {d.capacity - taken}</option>;
-                  })}
-                </select>
-              </Field>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="משתתפים"><input type="number" name="participants" defaultValue={1} min={1} className="input" /></Field>
-                <Field label="סכום כולל (₪)" hint="ריק = מחיר × משתתפים"><input name="totalAmount" className="input" inputMode="numeric" /></Field>
-                <Field label="שולם (₪)"><input name="paidAmount" className="input" inputMode="numeric" defaultValue={0} /></Field>
-                <Field label="ערוץ"><Select name="channel" options={ORDER_CHANNELS} defaultValue="PHONE" /></Field>
-                <Field label="סטטוס"><Select name="status" options={ORDER_STATUSES.filter((s) => s.key !== "COMPLETED")} defaultValue="CONFIRMED" /></Field>
-              </div>
-              <Field label="שמות המשתתפים"><textarea name="participantNames" className="input" /></Field>
-              <Field label="בקשות מיוחדות (לינה, מזון, הגעה…)"><textarea name="specialRequests" className="input" /></Field>
-            </ModalForm>
+            {newOrderForm}
           </div>
           {customer.orders.length === 0 && customer.travels.length === 0 && <Empty>אין הזמנות ללקוח</Empty>}
           {customer.travels.length > 0 && (
@@ -621,7 +660,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 title={<span className="flex flex-wrap items-center gap-2">הזמנה #{o.number} · {o.departure.trip.internalName} · {formatDate(o.departure.startDate)} <Badge color={o.status === "CANCELED" ? "red" : o.status === "COMPLETED" ? "violet" : o.status === "PENDING" ? "amber" : "emerald"}>{labelOf(ORDER_STATUSES, o.status)}</Badge></span>}
                 actions={<span className="text-xs text-zinc-500">{labelOf(ORDER_CHANNELS, o.channel)} · {formatDate(o.createdAt)}</span>}
               >
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div>
                   <ActionForm action={updateOrderAction} className="grid gap-3 sm:grid-cols-3" showSuccess>
                     <input type="hidden" name="orderId" value={o.id} />
                     <Field label="משתתפים"><input disabled value={o.participants} className="input" /></Field>
@@ -632,7 +671,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                     <Field label="בקשות מיוחדות" className="sm:col-span-3"><textarea name="specialRequests" defaultValue={o.specialRequests ?? ""} className="input" /></Field>
                     <div className="sm:col-span-3 flex justify-end"><SubmitButton className="btn-secondary">עדכון הזמנה</SubmitButton></div>
                   </ActionForm>
-                  <OrderDocuments order={o} />
+                  <Link href={`${base}?tab=documents`} className="link text-sm">מסמכים וקישור העלאה ללקוח ({o.documents.length})</Link>
                 </div>
                 {o.travelers.length > 0 && (
                   <div className="mt-4 border-t border-zinc-100 pt-3">
